@@ -74,8 +74,8 @@ Cover <- read.csv(paste0(path_data, "cover.csv"))
 ### Target Values {.hidden}
 
 ```{r}
-target_park <- c("RICH")
-target_type <- c("Grassland")
+target_park <- c("SHEN")
+target_type <- c("Forest")
 target_purpose <- c("Fire Monitoring Handbook")
 
     
@@ -92,8 +92,8 @@ target_purpose <- c("Fire Monitoring Handbook")
 ```
 
 ```{r, include=FALSE}
-target_ProjectUnit <- c("Malvern Hill")
-target_MonitoringType <- c("Warm Season")
+target_ProjectUnit <- c("Jarman Gap")
+target_MonitoringType <- c("Pine Oak")
 
 
     MetadataReport_SampleEvents <- MetadataReport %>%
@@ -211,10 +211,10 @@ Species_trees <- SpeciesReport %>%
     "Genus" = Species_Genus,
     "Scientific Name" = Species_ScientificName,
     "Fire Adaptedness" = Species_UV1,
-    "Strategy" = Species_UV2
+    "Habitat" = Species_UV2
   ) %>%
   separate(Species_CommonNameLocal, into = "Common Name", sep = ";") %>%
-  select("Genus", "Scientific Name", "Common Name", "Fire Adaptedness", "Strategy") %>% 
+  select("Genus", "Scientific Name", "Common Name", "Fire Adaptedness", "Habitat") %>% 
   arrange(`Scientific Name`)
 
 ###################################################################################
@@ -905,7 +905,9 @@ Trees_graph <- Trees %>%
   # summarize number of plots visited per year OR per mon status
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    Macroplot_UV1, Macroplot_UV2, 
+    MonitoringStatus_Name
+    #SampleEvent_Date_Year
   ) %>%
   dplyr::mutate(
     n_plots = n_distinct(Macroplot_Name)
@@ -913,7 +915,9 @@ Trees_graph <- Trees %>%
   # summarize data by year OR mon status AND species attributes
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    Macroplot_UV1, Macroplot_UV2, 
+    #MonitoringStatus_Name
+    ,SampleEvent_Date_Year
     ,Species_Genus
     ,Species_ScientificName
     ,MethodData_Status
@@ -1421,7 +1425,7 @@ p_data <- Trees_graph %>%
       )) %>% 
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2
+    Macroplot_UV1, Macroplot_UV2,
     #,Species_Genus
     ,Species_ScientificName
   ) %>% 
@@ -1430,7 +1434,9 @@ p_data <- Trees_graph %>%
   ) %>% 
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    Macroplot_UV1, Macroplot_UV2, 
+    #MonitoringStatus_Name
+    ,SampleEvent_Date_Year
     #,Species_Genus
     ,Species_ScientificName
     ) %>% 
@@ -1441,7 +1447,7 @@ p_data <- Trees_graph %>%
 
   ggplot(
     aes(
-      x = SampleEvent_Date_Year,
+      x = SampleEvent_Date_Year, #MonitoringStatus_Name, 
       y = Total_Density_ac,
       color = Species_ScientificName,
       )
@@ -1450,7 +1456,8 @@ p_data <- Trees_graph %>%
   geom_point() +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = SampleEvent_Date_Year, #MonitoringStatus_Name, 
+        y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
@@ -2768,35 +2775,36 @@ download_this(p, icon = NULL,
 
 ```{r}
 Species_trees_table <- Species_trees %>% 
-  select(!c(Genus, Strategy)) %>% 
+  select(!c(Genus)) %>% 
   kbl() %>% 
   kable_styling("striped", full_width = FALSE)
 
 # Apply colors only where needed
 Species_trees_table %>%
-  row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted"), 
-           background = "coral2") %>% 
-  row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant"), 
-           background = "bisque") %>% 
-  row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant"), 
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & Species_trees$`Habitat` == "xeric"),
+           background = "coral2") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & is.na(Species_trees$`Habitat`)),
+           background = "lightsalmon1") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & Species_trees$`Habitat` == "intermediate"),
+           background = "lightsalmon1") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & Species_trees$`Habitat` == "mesic"),
+           background = "bisque") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Habitat` == "xeric"),
+           background = "lightsalmon1") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Habitat` == "intermediate"),
+           background = "bisque") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & is.na(Species_trees$`Habitat`)),
+           background = "bisque") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Habitat` == "mesic"),
+           background = "lightskyblue1") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "xeric"),
+           background = "lightskyblue1") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "intermediate"),
+           background = "skyblue3") %>%
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "mesic"),
+           background = "skyblue3") %>% 
+  row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & is.na(Species_trees$`Habitat`)),
            background = "skyblue3")
-
-# # Apply colors only where needed
-# Species_trees_table %>%
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & Species_trees$`Strategy` == "Pyrophyte"), 
-#            background = "coral2") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire adapted" & is.na(Species_trees$`Strategy`)), 
-#            background = "lightsalmon1") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Strategy` == "Pyrophyte"), 
-#            background = "lightsalmon1") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Strategy` == "Intermediate"), 
-#            background = "bisque") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & is.na(Species_trees$`Strategy`)), 
-#            background = "bisque") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Strategy` == "Mesophyte"), 
-#            background = "lightskyblue1") %>% 
-#   row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Strategy` == "Mesophyte"), 
-#            background = "skyblue3")
 ```
 
 \newpage
