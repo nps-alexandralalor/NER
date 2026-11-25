@@ -52,10 +52,10 @@ target_PoleXericDens <-
                               ifelse(target_MonitoringType %in% "Mixed Oak", 100, NA)))))
 
 target_PoleMesicDens <- 
-  ifelse(target_MonitoringType %in% "Pine Oak", 100,
-         ifelse(target_MonitoringType %in% "Xeric Oak", 100,
+  ifelse(target_MonitoringType %in% "Pine Oak", 90,
+         ifelse(target_MonitoringType %in% "Xeric Oak", 90,
                 ifelse(target_MonitoringType %in% "Mesic Oak", 200,
-                       ifelse(target_MonitoringType %in% "Oak Hickory", 100,
+                       ifelse(target_MonitoringType %in% "Oak Hickory", 90,
                               ifelse(target_MonitoringType %in% "Mixed Oak", 75, NA)))))
 
 target_OverstoryXericRatio <- 
