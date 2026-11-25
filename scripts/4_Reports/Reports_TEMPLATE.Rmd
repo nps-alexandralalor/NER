@@ -210,11 +210,12 @@ Species_trees <- SpeciesReport %>%
   mutate(
     "Genus" = Species_Genus,
     "Scientific Name" = Species_ScientificName,
+    "Nativity" = Species_NativityStatus,
     "Fire Adaptedness" = Species_UV1,
     "Habitat" = Species_UV2
   ) %>%
   separate(Species_CommonNameLocal, into = "Common Name", sep = ";") %>%
-  select("Genus", "Scientific Name", "Common Name", "Fire Adaptedness", "Habitat") %>% 
+  select("Genus", "Scientific Name", "Common Name", "Nativity", "Fire Adaptedness", "Habitat") %>% 
   arrange(`Scientific Name`)
 
 ###################################################################################
@@ -254,10 +255,10 @@ Objectives_Forest <- data.frame(
     paste0("1. Decrease fine fuel loading (litter, 1-100hr fuels) to < ", target_FineFuelLoading, " tons/acre"),
     paste0("2. Decrease duff depth to ≤ ", target_Duff, " inch"),
     paste0("3. Increase sapling density to ≥ ", target_Sapling, " stems/acre"),
-    paste0("4. Maintain pole-sized tree density of xeric species to >", target_PoleXericDens ," stems/acre and mesic species to <", target_PoleMesicDens ," stems/acre"),
-    paste0("5. Maintain relative density of xeric : mesic overstory tree species at ", target_OverstoryXericRatio, ":", target_OverstoryMesicRatio),
+    paste0("4. Maintain pole-sized tree density of xeric species to > ", target_PoleXericDens ," stems/acre and mesic species to < ", target_PoleMesicDens ," stems/acre"),
+    paste0("5. Maintain relative density of xeric : mesic overstory tree species at ", target_OverstoryXericRatio, " : ", target_OverstoryMesicRatio),
     paste0("6. Maintain a stocking density of overstory trees between ", target_StockingLow, "-", target_StockingHigh, "%"),
-    paste0("7. Decrease shrub cover to <", target_Shrub,"%"),
+    paste0("7. Decrease shrub cover to < ", target_Shrub,"%"),
     paste0("8. Increase native grass and forb cover to ≥ ", target_Native, "%")
   ))
 
@@ -576,7 +577,7 @@ if(nrow(FuelLoad_graph) == 0) {
     expand = expansion(mult = c(0, 0))
   ) +
   ylim(0, NA) +
-  scale_color_manual(values = c("Litter" = "#619CFF", "1-100hr" = "#E69F00")) +
+  scale_color_manual(values = c("Litter" = "#619CFF", "1-100hr" = "darkorange")) +
   theme_minimal() +
   theme(
     axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
@@ -597,7 +598,7 @@ if(nrow(FuelLoad_graph) == 0) {
   geom_hline(
     yintercept = target_FineFuelLoading, 
     linetype = "dashed", 
-    color = "forestgreen"
+    color = "darkorange"
     )
 }
 
@@ -891,7 +892,12 @@ download_this(p, icon = NULL,
 ### Prep {.hidden}
 
 ```{r prep trees, include=FALSE}
-Trees_graph <- Trees %>%
+SpeciesReport_merge <- SpeciesReport %>% 
+  select(AdminUnit_Name, Species_ScientificName, Species_UV1, Species_UV2)
+Trees_merge <- left_join(Trees, SpeciesReport_merge, by = c("AdminUnit_Name", "Species_ScientificName"))
+
+
+Trees_graph <- Trees_merge %>%
   filter(
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
@@ -906,8 +912,8 @@ Trees_graph <- Trees %>%
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
     Macroplot_UV1, Macroplot_UV2, 
-    MonitoringStatus_Name
-    #SampleEvent_Date_Year
+    #MonitoringStatus_Name
+    SampleEvent_Date_Year
   ) %>%
   dplyr::mutate(
     n_plots = n_distinct(Macroplot_Name)
@@ -920,6 +926,7 @@ Trees_graph <- Trees %>%
     ,SampleEvent_Date_Year
     ,Species_Genus
     ,Species_ScientificName
+    ,Species_UV2
     ,MethodData_Status
     ,n_plots
     ) %>%
@@ -1252,16 +1259,7 @@ download_this(p, icon = NULL,
 
 \newpage
 
-### Pole-Sized
-
-```{r}
-if(target_type == "Forest") {
-  kable(Objectives_Forest %>% 
-          filter(Num == 4) %>% 
-          select(Objective)
-        )
-}
-```
+### Poles
 
 ```{r, include=FALSE}
 if(nrow(Trees_graph) == 0) {
@@ -1320,7 +1318,7 @@ p_data <- Trees_graph %>%
     y = "Stems / Acre",
     color = "Genus",
     title = paste(target_park, target_type, "Pole Tree Density"),
-    caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 500m"^2)
+    caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 250m"^2)
     ) +
   scale_x_continuous(
     limits = c(year_min, year_max),
@@ -1345,16 +1343,6 @@ p_data <- Trees_graph %>%
     aes(xintercept = Disturbance_Date_Year - 0.5),
     linetype = "dashed",
     color = "red"
-    ) +
-  geom_hline(
-    yintercept = target_PoleXericDens, 
-    linetype = "dashed", 
-    color = "darkorange"
-    ) +
-  geom_hline(
-    yintercept = target_PoleMesicDens, 
-    linetype = "dotdash", 
-    color = "purple"
     )
 }
 
@@ -1400,6 +1388,161 @@ ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", t
   
 download_this(p, icon = NULL,
   output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Poles"))
+}
+```
+
+\newpage
+
+### Poles - Mesic vs Xeric
+
+```{r}
+if(target_type == "Forest") {
+  kable(Objectives_Forest %>% 
+          filter(Num == 4) %>% 
+          select(Objective)
+        )
+}
+```
+
+```{r, include=FALSE}
+if(nrow(Trees_graph) == 0) {
+  p_data <- "No data available for this selection."
+} else {
+p_data <- Trees_graph %>% 
+  filter(
+    MethodData_Status %in% c(
+      "L"
+      #"D"
+      ),
+    SizeClass %in% c(
+      #"Seedling"
+      #"Sapling"
+      "Pole"
+      #"Overstory"
+      )) %>% 
+  group_by(
+    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
+    Macroplot_UV1, Macroplot_UV2
+    #,Species_Genus
+    #,Species_ScientificName
+    ,Species_UV2
+  ) %>% 
+  filter(
+    sum(Density_ac) != 0
+  ) %>% 
+  group_by(
+    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
+    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    #,Species_Genus
+    #,Species_ScientificName
+    ,Species_UV2
+    ) %>% 
+  mutate(
+    Total_Density_ac = sum(Density_ac),
+    Total_Density_ha = sum(Density_ha)
+    ) %>% 
+
+  ggplot(
+    aes(
+      x = SampleEvent_Date_Year,
+      y = Total_Density_ac,
+      color = Species_UV2,
+      )
+  ) +
+  geom_line() +
+  geom_point() +
+  geom_text(
+    data = Trees_graph,
+    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    vjust = 0.3, size = 3, color = "grey40"
+  ) +
+  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
+  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  labs(
+    x = "Year",
+    y = "Stems / Acre",
+    color = "Habitat",
+    title = paste(target_park, target_type, "Pole Tree Density"),
+    caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 250m"^2)
+    ) +
+  scale_x_continuous(
+    limits = c(year_min, year_max),
+    breaks = seq(year_min, year_max, by = 1),
+    expand = expansion(mult = c(0, 0))
+    ) +
+  scale_color_manual(values = c("mesic" = "#619CFF", "xeric" = "darkgoldenrod", "intermediate" = "grey")) +
+  ylim(0, NA) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
+    plot.title = element_text(size = 15, face="bold", hjust = 0.5),
+    plot.subtitle = element_text(size = 10, face="bold", hjust = 0.5),
+    axis.title = element_text(size = 12, face="bold"),
+    axis.title.y = element_text(margin = unit(c(0,4,0,0), "mm")),
+    axis.title.x = element_text(margin = unit(c(4,0,0,0), "mm")),
+    axis.text.y = element_text(size = 8),
+    panel.grid.minor = element_blank()
+    ) +
+  geom_vline(
+    data = MetadataReport_Disturbances,
+    aes(xintercept = Disturbance_Date_Year - 0.5),
+    linetype = "dashed",
+    color = "red"
+    ) +
+  geom_hline(
+    yintercept = target_PoleXericDens, 
+    linetype = "dashed", 
+    color = "darkgoldenrod"
+    ) +
+  geom_hline(
+    yintercept = target_PoleMesicDens, 
+    linetype = "dotdash", 
+    color = "#619CFF"
+    )
+}
+
+#p_data
+```
+
+```{r}
+p_disturbance_merge <- p_disturbance +
+  theme(axis.text.x = element_blank(),
+        axis.text.y = element_blank(),
+        axis.title.x = element_blank(),
+        axis.ticks.x = element_blank(),
+        legend.position = "right",
+        plot.margin = margin(t = 5, r = 5, b = 0, l = 5),
+        plot.title = element_text(size = 15, face="bold", hjust = 0.5)
+        )+
+  labs(
+    title = paste(target_park, target_type, "Pole Tree Density"),
+    fill = "Disturbance"
+       )
+
+p_data_merge <- p_data +
+  theme(plot.title = element_blank(),
+        strip.text.x = element_blank())
+
+if(is.character(p_data)) {
+  p <- p_data
+} else {
+  p <-
+    p_disturbance_merge / p_data_merge +
+    plot_layout(heights = c(0.2, 1.4))
+}
+
+
+# save when ready
+if(is.character(p)) {
+  print(p)
+} else {
+  print(p)
+  
+ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Poles Mesic Xeric.jpg"),
+       plot = p, width = 6, height = 4, units = "in", dpi = 300)
+  
+download_this(p, icon = NULL,
+  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Poles Mesic Xeric"))
 }
 ```
 
@@ -1467,7 +1610,7 @@ p_data <- Trees_graph %>%
     y = "Stems / Acre",
     color = "Species",
     title = paste(target_park, target_type, "Overstory Tree Density"),
-    caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 500m"^2)
+    caption = expression("*4 stems/ac (10 stems/ha) is equivalent to 1 tree found in a sample area of 1,000m"^2)
     ) +
   scale_x_continuous(
     limits = c(year_min, year_max),
@@ -1542,6 +1685,150 @@ download_this(p, icon = NULL,
 
 \newpage
 
+### Overstory - Relative Density
+
+```{r}
+if(target_type == "Forest") {
+  kable(Objectives_Forest %>% 
+          filter(Num == 5) %>% 
+          select(Objective)
+        )
+}
+```
+
+```{r, include=FALSE}
+if(nrow(Trees_graph) == 0) {
+  p_data <- "No data available for this selection."
+} else {
+p_data <- Trees_graph %>% 
+  filter(MethodData_Status %in% c(
+    "L",
+    "D"
+    )) %>%
+  filter(SizeClass %in% c(
+    #"Seedling"
+    #"Sapling"
+    "Pole"
+    #"Overstory"
+    )) %>% 
+  filter(Species_UV2 %in% c(
+    "xeric",
+    "mesic"
+    #,"intermediate
+  )) %>% 
+  group_by(
+    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
+    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    #,Species_Genus
+    #,MethodData_Status
+    #,SizeClass
+    ,Species_UV2
+    ) %>% 
+  summarise(
+    Total_Density_ac = sum(Density_ac),
+    Total_Density_ha = sum(Density_ha),
+    .groups = "drop"
+    ) %>% 
+    
+  ggplot() +
+  geom_bar(
+    aes(
+      x = SampleEvent_Date_Year, 
+      y = Total_Density_ac, 
+      fill = Species_UV2
+      ),
+    position = "fill", stat = "identity") +
+  geom_text(
+    data = Trees_graph,
+    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    vjust = 0.3, size = 3, color = "grey40"
+  ) +
+  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
+  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  labs(
+    x = "Year",
+    y = "Stems / Acre",
+    fill = "Habitat",
+    title = paste(target_park, target_type, "Overstory Tree Relative Density"),
+  ) +
+  scale_x_continuous(
+    limits = c(year_min, year_max),
+    breaks = seq(year_min, year_max, by = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_y_continuous(labels = scales::percent) +
+  scale_fill_manual(values = c("mesic" = "#619CFF", "xeric" = "darkgoldenrod")) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
+    plot.title = element_text(size = 15, face="bold", hjust = 0.5),
+    plot.subtitle = element_text(size = 10, face="bold", hjust = 0.5),
+    axis.title = element_text(size = 12, face="bold"),
+    axis.title.y = element_text(margin = unit(c(0,4,0,0), "mm")),
+    axis.title.x = element_text(margin = unit(c(4,0,0,0), "mm")),
+    axis.text.y = element_text(size = 8),
+    panel.grid.minor = element_blank()
+    ) +
+  geom_vline(
+    data = MetadataReport_Disturbances,
+    aes(xintercept = Disturbance_Date_Year - 0.5),
+    linetype = "dashed",
+    color = "red"
+    ) +
+    geom_hline(
+    yintercept = target_OverstoryXericRatio/100, 
+    linetype = "dashed", 
+    color = "darkgoldenrod"
+    )
+}
+
+p_data
+```
+
+```{r}
+p_disturbance_merge <- p_disturbance +
+  theme(axis.text.x = element_blank(),
+        axis.text.y = element_blank(),
+        axis.title.x = element_blank(),
+        axis.ticks.x = element_blank(),
+        legend.position = "right",
+        plot.margin = margin(t = 5, r = 5, b = 0, l = 5),
+        plot.title = element_text(size = 15, face="bold", hjust = 0.5)
+        )+
+  labs(
+    title = paste(target_park, target_type, "Overstory Tree Relative Density"),
+    fill = "Disturbance"
+       )
+
+p_data_merge <- p_data +
+  theme(plot.title = element_blank(),
+        strip.text.x = element_blank())
+
+if(is.character(p_data)) {
+  p <- p_data
+} else {
+  p <-
+    p_disturbance_merge / p_data_merge +
+    plot_layout(heights = c(0.2, 1.4))
+}
+
+
+# save when ready
+if(is.character(p)) {
+  print(p)
+} else {
+  print(p)
+  
+ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Overstory Relative Density.jpg"),
+       plot = p, width = 6, height = 4, units = "in", dpi = 300)
+  
+download_this(p, icon = NULL,
+  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Overstory Relative Density"))
+}
+```
+
+\newpage
+
 ### Overstory - Live vs Dead
 
 ```{r, include=FALSE}
@@ -1591,7 +1878,8 @@ p_data <- Trees_graph %>%
     x = "Year",
     y = "Stems / Acre",
     fill = "Status",
-    title = paste(target_park, target_type, "Overstory Tree Density")
+    title = paste(target_park, target_type, "Overstory Tree Density"),
+    caption = expression("*4 stems/ac (10 stems/ha) is equivalent to 1 tree found in a sample area of 1,000m"^2)
   ) +
   scale_x_continuous(
     limits = c(year_min, year_max),
@@ -1923,6 +2211,12 @@ Cover_graph <- Cover %>%
   mutate(
     Species_LifeFormNameLocal = ifelse(Species_LifeFormNameLocal == "Undefined", "Substrate", Species_LifeFormNameLocal),
     Species_LifeFormNameLocal = ifelse(Species_LifeFormNameLocal == "Subshrub", "Shrub", Species_LifeFormNameLocal),
+    Lifeform = ifelse(Species_LifeFormNameLocal %in% 
+                        c("Graminoid","Grass-like","Forb/herb","Fern","Vine"), 
+                      "Herbaceous",
+                      ifelse(Species_LifeFormNameLocal %in%
+                               c("Shrub", "Subshrub", "Tree"), 
+                             "Woody", "Substrate")),
     Species_LifeFormNameLocal = factor(
       Species_LifeFormNameLocal,
       levels = c(
@@ -1936,24 +2230,25 @@ Cover_graph <- Cover %>%
         "Nonvascular", 
         "Lichenous", 
         "Substrate"
-      )))
+      )),
+    Lifeform = factor(
+      Lifeform,
+      levels = c(
+        "Woody",
+        "Herbaceous",
+        "Substrate"
+        ))) %>% 
+  relocate(Lifeform, .after = Species_LifeFormNameLocal)
 ```
 
 \newpage
 
-### Native Grasses and Forbs
+### Cover Woody
 
 ```{r}
-if(target_type == "Forest" & !(is.na(target_Native))) {
-  kable(Objectives_Forest %>% 
-          filter(Num == 8) %>% 
-          select(Objective)
-        )
-}
-
-if(target_type == "Grassland" & !(is.na(target_Native))) {
+if(target_type == "Grassland" & !(is.na(target_Woody))) {
   kable(Objectives_Grassland %>% 
-          filter(Num == 3) %>% 
+          filter(Num == 1) %>% 
           select(Objective))
 }
 ```
@@ -1963,23 +2258,6 @@ if(nrow(Cover_graph) == 0) {
   p_data <- "No data available for this selection."
 } else {
 p_data <- Cover_graph %>% 
-  filter(
-    Species_LifeFormNameLocal %in% c(
-      #"Nonvascular", "Lichenous", 
-      "Graminoid", "Grass-like",
-      "Forb/herb", "Fern"
-      ,"Vine"
-      #,"Shrub", "Subshrub",
-      #"Tree",
-      #"Substrate"
-      ),
-    Species_NativityStatus %in% c(
-      "Native"
-      #"Nonnative",
-      #"Invasive",
-      #"Unknown"
-      )
-    ) %>% 
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
     Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
@@ -1987,143 +2265,7 @@ p_data <- Cover_graph %>%
     # ,Species_Genus
     # ,Species_ScientificName
     # ,Species_NativityStatus
-    ) %>% 
-  dplyr::summarise(
-    Total_Cover = sum(Avg_PctCover),
-    .groups = "drop"
-    ) %>%
-  
-  ggplot(aes(x = SampleEvent_Date_Year, y = Total_Cover)) +
-  geom_line() +
-  geom_point() +
-  geom_text(
-    data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
-    vjust = 0.3, size = 3, color = "grey40"
-  ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
-  labs(
-    x = "Year",
-    y = "% Cover",
-    title = paste(target_park, target_type, "Native Grass & Forb Cover")
-    ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
-  ylim(0, NA) +
-  theme_minimal() +
-  theme(
-    axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
-    plot.title = element_text(size = 15, face="bold", hjust = 0.5),
-    plot.subtitle = element_text(size = 10, face="bold", hjust = 0.5),
-    axis.title = element_text(size = 12, face="bold"),
-    axis.title.y = element_text(margin = unit(c(0,4,0,0), "mm")),
-    axis.title.x = element_text(margin = unit(c(4,0,0,0), "mm")),
-    axis.text.y = element_text(size = 8),
-    panel.grid.minor = element_blank()
-    )  +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
-  geom_hline(
-    yintercept = target_Native, 
-    linetype = "dashed", 
-    color = "forestgreen"
-    )
-}
-
-p_data
-```
-
-```{r}
-p_disturbance_merge <- p_disturbance +
-  theme(axis.text.x = element_blank(),
-        axis.text.y = element_blank(),
-        axis.title.x = element_blank(),
-        axis.ticks.x = element_blank(),
-        legend.position = "right",
-        plot.margin = margin(t = 5, r = 5, b = 0, l = 5),
-        plot.title = element_text(size = 15, face="bold", hjust = 0.5)
-        )+
-  labs(
-    title = paste(target_park, target_type, "Native Grass & Forb Cover"),
-    fill = "Disturbance"
-       )
-
-p_data_merge <- p_data +
-  theme(plot.title = element_blank(),
-        strip.text.x = element_blank())
-
-if(is.character(p_data)) {
-  p <- p_data
-} else {
-  p <-
-    p_disturbance_merge / p_data_merge +
-    plot_layout(heights = c(0.2, 1.4))
-}
-
-
-# save when ready
-if(is.character(p)) {
-  print(p)
-} else {
-  print(p)
-  
-ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Native.jpg"),
-       plot = p, width = 6, height = 4, units = "in", dpi = 300)
-  
-download_this(p, icon = NULL,
-  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Native Herbs"))
-}
-```
-
-\newpage
-
-### Cover Non-Native Invasive
-
-```{r}
-if(target_type == "Grassland" & !(is.na(target_Invasive))) {
-  kable(Objectives_Grassland %>% 
-          filter(Num == 2) %>% 
-          select(Objective))
-}
-```
-
-```{r, include=FALSE}
-if(nrow(Cover_graph) == 0) {
-  p_data <- "No data available for this selection."
-} else {
-p_data <- Cover_graph %>% 
-  filter(
-    Species_LifeFormNameLocal %in% c(
-      #"Nonvascular", "Lichenous", 
-      "Graminoid", "Grass-like",
-      "Forb/herb", "Fern"
-      ,"Vine"
-      #,"Shrub", "Subshrub",
-      #"Tree",
-      #"Substrate"
-      ),
-    Species_NativityStatus %in% c(
-      #"Native"
-      "Nonnative",
-      "Invasive"
-      #"Unknown"
-      )
-    ) %>% 
-  group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    # ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
-    # ,Species_NativityStatus
+    ,Lifeform
   ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
@@ -2131,7 +2273,11 @@ p_data <- Cover_graph %>%
   ) %>%
 
   
-  ggplot(aes(x = SampleEvent_Date_Year, y = Total_Cover)) +
+  ggplot(aes(
+    x = SampleEvent_Date_Year, 
+    y = Total_Cover,
+    color = Lifeform
+    )) +
   geom_line() +
   geom_point() +
   geom_text(
@@ -2144,13 +2290,15 @@ p_data <- Cover_graph %>%
   labs(
     x = "Year",
     y = "% Cover",
-    title = paste(target_park, target_type, "Non-Native Invasive Grass & Forb Cover")
+    color = "Lifeform",
+    title = paste(target_park, target_type, "Woody Cover")
     ) +
   scale_x_continuous(
     limits = c(year_min, year_max),
     breaks = seq(year_min, year_max, by = 1),
     expand = expansion(mult = c(0, 0))
     ) +
+  scale_color_manual(values = c("Herbaceous" = "forestgreen", "Woody" = "darkorange", "Substrate" = "darkgrey")) +
   ylim(0, NA) +
   theme_minimal() +
   theme(
@@ -2170,7 +2318,7 @@ p_data <- Cover_graph %>%
     color = "red"
     ) +
   geom_hline(
-    yintercept = target_Invasive, 
+    yintercept = target_Shrub, 
     linetype = "dashed", 
     color = "darkorange"
     )
@@ -2190,7 +2338,7 @@ p_disturbance_merge <- p_disturbance +
         plot.title = element_text(size = 15, face="bold", hjust = 0.5)
         )+
   labs(
-    title = paste(target_park, target_type, "Non-Native Invasive Grass & Forb Cover"),
+    title = paste(target_park, target_type, "Woody Cover"),
     fill = "Disturbance"
        )
 
@@ -2213,11 +2361,11 @@ if(is.character(p)) {
 } else {
   print(p)
   
-ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Invasive.jpg"),
+ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Woody.jpg"),
        plot = p, width = 6, height = 4, units = "in", dpi = 300)
   
 download_this(p, icon = NULL,
-  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Invasive"))
+  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Woody"))
 }
 ```
 
@@ -2244,9 +2392,9 @@ p_data <- Cover_graph %>%
       #"Nonvascular", "Lichenous", 
       #"Graminoid", "Grass-like",
       #"Forb/herb", "Fern"
-      #,"Vine"
-      "Shrub", "Subshrub"
-      #"Tree"
+      #"Vine"
+      "Shrub"#,"Subshrub"
+      ,"Tree"
       #"Substrate"
       ),
     Species_NativityStatus %in% c(
@@ -2259,7 +2407,7 @@ p_data <- Cover_graph %>%
   group_by(
     AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
     Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    # ,Species_LifeFormNameLocal
+    ,Species_LifeFormNameLocal
     # ,Species_Genus
     # ,Species_ScientificName
     # ,Species_NativityStatus
@@ -2270,7 +2418,11 @@ p_data <- Cover_graph %>%
   ) %>%
 
   
-  ggplot(aes(x = SampleEvent_Date_Year, y = Total_Cover)) +
+  ggplot(aes(
+    x = SampleEvent_Date_Year, 
+    y = Total_Cover,
+    color = Species_LifeFormNameLocal
+    )) +
   geom_line() +
   geom_point() +
   geom_text(
@@ -2283,6 +2435,7 @@ p_data <- Cover_graph %>%
   labs(
     x = "Year",
     y = "% Cover",
+    color = "Lifeform",
     title = paste(target_park, target_type, "Shrub Cover")
     ) +
   scale_x_continuous(
@@ -2290,6 +2443,7 @@ p_data <- Cover_graph %>%
     breaks = seq(year_min, year_max, by = 1),
     expand = expansion(mult = c(0, 0))
     ) +
+  scale_color_manual(values = c("Tree" = "lightgoldenrod", "Shrub" = "darkorange")) +
   ylim(0, NA) +
   theme_minimal() +
   theme(
@@ -2311,7 +2465,7 @@ p_data <- Cover_graph %>%
   geom_hline(
     yintercept = target_Shrub, 
     linetype = "dashed", 
-    color = "forestgreen"
+    color = "darkorange"
     )
 }
 
@@ -2362,12 +2516,25 @@ download_this(p, icon = NULL,
 
 \newpage
 
-### Cover Woody
+### Cover Grass and Forb
 
 ```{r}
-if(target_type == "Grassland" & !(is.na(target_Woody))) {
+if(target_type == "Forest" & !(is.na(target_Native))) {
+  kable(Objectives_Forest %>% 
+          filter(Num == 8) %>% 
+          select(Objective)
+        )
+}
+
+if(target_type == "Grassland" & !(is.na(target_Native))) {
   kable(Objectives_Grassland %>% 
-          filter(Num == 1) %>% 
+          filter(Num == 2) %>% 
+          select(Objective))
+}
+
+if(target_type == "Grassland" & !(is.na(target_Native))) {
+  kable(Objectives_Grassland %>% 
+          filter(Num == 3) %>% 
           select(Objective))
 }
 ```
@@ -2380,11 +2547,11 @@ p_data <- Cover_graph %>%
   filter(
     Species_LifeFormNameLocal %in% c(
       #"Nonvascular", "Lichenous", 
-      #"Graminoid", "Grass-like",
-      #"Forb/herb", "Fern"
-      #,"Vine"
-      "Shrub", "Subshrub",
-      "Tree"
+      "Graminoid", "Grass-like",
+      "Forb/herb", "Fern"
+      ,"Vine"
+      #,"Shrub", "Subshrub",
+      #"Tree",
       #"Substrate"
       ),
     Species_NativityStatus %in% c(
@@ -2400,15 +2567,18 @@ p_data <- Cover_graph %>%
     # ,Species_LifeFormNameLocal
     # ,Species_Genus
     # ,Species_ScientificName
-    # ,Species_NativityStatus
-  ) %>% 
+    ,Species_NativityStatus
+    ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
     .groups = "drop"
-  ) %>%
-
+    ) %>%
   
-  ggplot(aes(x = SampleEvent_Date_Year, y = Total_Cover)) +
+  ggplot(aes(
+    x = SampleEvent_Date_Year, 
+    y = Total_Cover,
+    color = Species_NativityStatus
+    )) +
   geom_line() +
   geom_point() +
   geom_text(
@@ -2421,13 +2591,15 @@ p_data <- Cover_graph %>%
   labs(
     x = "Year",
     y = "% Cover",
-    title = paste(target_park, target_type, "Woody Cover")
+    color = "Nativity",
+    title = paste(target_park, target_type, "Grass & Forb Cover")
     ) +
   scale_x_continuous(
     limits = c(year_min, year_max),
     breaks = seq(year_min, year_max, by = 1),
     expand = expansion(mult = c(0, 0))
     ) +
+  scale_color_manual(values = c("Native" = "forestgreen", "Nonnative" = "lightgoldenrod", "Invasive" = "darkorange", "Unknown" = "grey")) +
   ylim(0, NA) +
   theme_minimal() +
   theme(
@@ -2447,9 +2619,9 @@ p_data <- Cover_graph %>%
     color = "red"
     ) +
   geom_hline(
-    yintercept = target_Woody, 
+    yintercept = target_Native, 
     linetype = "dashed", 
-    color = "darkorange"
+    color = "forestgreen"
     )
 }
 
@@ -2467,7 +2639,7 @@ p_disturbance_merge <- p_disturbance +
         plot.title = element_text(size = 15, face="bold", hjust = 0.5)
         )+
   labs(
-    title = paste(target_park, target_type, "Woody Cover"),
+    title = paste(target_park, target_type, "Grass & Forb Cover"),
     fill = "Disturbance"
        )
 
@@ -2490,11 +2662,11 @@ if(is.character(p)) {
 } else {
   print(p)
   
-ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Woody.jpg"),
+ggsave(filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Grass Forb.jpg"),
        plot = p, width = 6, height = 4, units = "in", dpi = 300)
   
 download_this(p, icon = NULL,
-  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Woody"))
+  output_name = paste0(target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Cover Grass Forb"))
 }
 ```
 
@@ -2664,6 +2836,8 @@ p_data <- Cover_graph %>%
     ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
+    Max_Ht_m = max(Avg_Ht_m),
+    Max_Ht_ft = max(Avg_Ht_ft),
     Avg_Ht_m = mean(Avg_Ht_m),
     Avg_Ht_ft = mean(Avg_Ht_ft),
     .groups = "drop"
@@ -2673,7 +2847,7 @@ p_data <- Cover_graph %>%
   geom_col(
     aes(
       x = SampleEvent_Date_Year,
-      y = Avg_Ht_ft,
+      y = Max_Ht_ft,
       fill = Species_LifeFormNameLocal
       ),
     # position_dodge means the bars will display side by side
@@ -2798,7 +2972,7 @@ Species_trees_table %>%
   row_spec(which(Species_trees$`Fire Adaptedness` == "fire tolerant" & Species_trees$`Habitat` == "mesic"),
            background = "lightskyblue1") %>%
   row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "xeric"),
-           background = "lightskyblue1") %>%
+           background = "bisque") %>%
   row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "intermediate"),
            background = "skyblue3") %>%
   row_spec(which(Species_trees$`Fire Adaptedness` == "fire intolerant" & Species_trees$`Habitat` == "mesic"),
@@ -2813,17 +2987,10 @@ Species_trees_table %>%
 
 ```{r}
 Species_all_table <- Species_all %>% 
+  filter(Lifeform != "Tree") %>% 
   select(!Genus) %>% 
   kbl() %>% 
   kable_styling("striped", full_width = FALSE)
 
 Species_all_table
-```
-
-\newpage
-
-## Literature Cited {.hidden}
-
-```{r}
-#WriteBib(bib, file = "zotero_refs.bib")
 ```
