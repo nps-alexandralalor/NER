@@ -966,26 +966,39 @@ cover_df <- HerbsPoints
 # ============================================================= #
 # ====  Select metadata columns to keep for graphing data  ==== #
 # ============================================================= #
-Cover_meta <- HerbsSpComp %>% 
+
+Cover_meta_points <- HerbsPoints %>% 
   select(
     all_of(columns_keep)
     ) %>% 
   unique()
 
+Cover_meta_comp <- HerbsSpComp %>%
+  select(
+    all_of(columns_keep)
+    ) %>%
+  unique()
+
 # ============================================================= #
 # ========== Join cover points and sp comp dataframes ========== #
 # ============================================================= #
-Cover_calc <- Cover_meta %>%
+Cover_calc_points <- Cover_meta_points %>%
   dplyr::full_join(HerbsPoints_sum, by = c(
     "AdminUnit_Name", "Macroplot_Purpose", "Macroplot_Type", "Macroplot_Name", 
     "MonitoringStatus_Name", "SampleEvent_Date_Year")
-    ) %>%
+    )
+
+Cover_calc_comp <- Cover_meta_comp %>%
   dplyr::full_join(HerbsSpComp_sum, by = c(
     "AdminUnit_Name", "Macroplot_Purpose", "Macroplot_Type", "Macroplot_Name", 
-    "MonitoringStatus_Name", "SampleEvent_Date_Year", 
-    "Species_LifeFormNameLocal", "Species_NativityStatus", 
-    "Species_Genus", "Species_ScientificName")
-    ) %>% 
+    "MonitoringStatus_Name", "SampleEvent_Date_Year"
+    ))
+
+Cover_calc <- Cover_calc_points %>% 
+  dplyr::full_join(Cover_calc_comp, by = c(
+    columns_keep, "Species_LifeFormNameLocal", "Species_NativityStatus", 
+    "Species_Genus", "Species_ScientificName"
+  )) %>% 
   mutate(
     Hits           = replace_na(Hits, 0),
     Plot_PctCover  = replace_na(Plot_PctCover, 0.1),
