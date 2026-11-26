@@ -52,7 +52,8 @@ library(leaflet)
 ### Adjust File Paths {.hidden}
 
 ```{r file paths, include=FALSE}
-path_main <- "Z:/NER/SHEN/RAD/Fire/Fire Mgmt/FIRE_ECOLOGIST_FILES/FFI_DATA_MANAGEMENT/"
+path_main <- "E:/Allie/FireFX_NER/FFI_DATA_MANAGEMENT/"
+#path_main <- "Z:/NER/SHEN/RAD/Fire/Fire Mgmt/FIRE_ECOLOGIST_FILES/FFI_DATA_MANAGEMENT/"
 path_data <- paste0(path_main, "Exports_Reporting/FFI/")
 path_save <- paste0(here(), "/output/graphs/")
 ## Source Code for Gingrich Stocking Chart and Monitoring Objectives
@@ -71,6 +72,28 @@ Cover <- read.csv(paste0(path_data, "cover.csv"))
 # Shrubs <- read.csv(paste0(path_data, "shrubs.csv"))
 ```
 
+### Grouping Variables {.hidden}
+
+```{r}
+# Specify grouping variables in data frames
+df_names <- c("Trees", "Fuels", "Cover", "MetadataReport")
+
+for (name in df_names) {
+  # load data
+  current_df <- get(name)
+  
+  # assign columns for your grouping variables.
+  filtered_df <- current_df %>% 
+    rename(Macroplot_ProjectUnit = Macroplot_UV1) %>% 
+    rename(Macroplot_MonitoringType = Macroplot_UV2)
+  
+  # rename and save
+  assign(name, filtered_df)
+}
+
+remove(current_df,filtered_df)
+```
+
 ### Target Values {.hidden}
 
 ```{r}
@@ -85,41 +108,76 @@ target_purpose <- c("Fire Monitoring Handbook")
         AdminUnit_Name == target_park,
         Macroplot_Type == target_type
         ) %>% 
-      rename(ProjectUnit = Macroplot_UV1) %>% 
-      rename(MonitoringType = Macroplot_UV2) %>% 
-      select(ProjectUnit, MonitoringType) %>% 
+      select(Macroplot_ProjectUnit, Macroplot_MonitoringType) %>% 
       unique()
 ```
 
 ```{r, include=FALSE}
-target_ProjectUnit <- c("Jarman Gap")
-target_MonitoringType <- c("Pine Oak")
-
+# if you want to select one variable, use <- c("")
+# if you want to select multiple variables, use <- c("","","")
+# if you want to select none / all variables, use <- NULL
+target_ProjectUnit <- c("Jarman Gap", "Riprap")
+target_MonitoringType <- c("Xeric Oak")
 
     MetadataReport_SampleEvents <- MetadataReport %>%
       filter(
         AdminUnit_Name == target_park,
         Macroplot_Type == target_type,
         Macroplot_Purpose == target_purpose,
-        Macroplot_UV1 %in% target_ProjectUnit,
-        Macroplot_UV2 %in% target_MonitoringType,
+        is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+        is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType,
         !MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
-        )
-
+      )
+    
     MetadataReport_Disturbances <- MetadataReport %>%
       filter(
         AdminUnit_Name == target_park,
         Macroplot_Type == target_type,
         Macroplot_Purpose == target_purpose,
-        Macroplot_UV1 %in% target_ProjectUnit,
-        Macroplot_UV2 %in% target_MonitoringType,
+        is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+        is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType,
         MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
-        )
+      )
+
+
+    # MetadataReport_SampleEvents <- MetadataReport %>%
+    #   filter(
+    #     AdminUnit_Name == target_park,
+    #     Macroplot_Type == target_type,
+    #     Macroplot_Purpose == target_purpose,
+    #     Macroplot_ProjectUnit %in% target_ProjectUnit,
+    #     Macroplot_MonitoringType %in% target_MonitoringType,
+    #     !MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
+    #     )
+    # 
+    # MetadataReport_Disturbances <- MetadataReport %>%
+    #   filter(
+    #     AdminUnit_Name == target_park,
+    #     Macroplot_Type == target_type,
+    #     Macroplot_Purpose == target_purpose,
+    #     Macroplot_ProjectUnit %in% target_ProjectUnit,
+    #     Macroplot_MonitoringType %in% target_MonitoringType,
+    #     MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
+    #     )
 
 year_max <- as.numeric(format(Sys.Date(), "%Y")) + 1
 date_max <- as.Date(paste0(year_max, "-12-31"))
 year_min <- as.numeric((min(MetadataReport_SampleEvents$SampleEvent_Date_Year)) - 2)
 date_min <- as.Date(paste0(year_min, "-12-31"))
+
+###################################################
+
+# Set default grouping variables
+group_cols <- c("AdminUnit_Name","Macroplot_Type","Macroplot_Purpose")
+
+# Add conditional grouping variables
+if (!is.null(target_ProjectUnit)) {
+  group_cols <- c(group_cols, "Macroplot_ProjectUnit")
+}
+
+if (!is.null(target_MonitoringType)) {
+  group_cols <- c(group_cols, "Macroplot_MonitoringType")
+}
 ```
 
 ### Set Objectives {.hidden}
@@ -127,7 +185,7 @@ date_min <- as.Date(paste0(year_min, "-12-31"))
 ```{r set objectives, include=FALSE}
 source(paste0(here(), "/scripts/4_Reports/monitoring_objectives.R"))
 
-if(length(target_MonitoringType) > 1) {
+if(length(target_MonitoringType) > 1 | is.null(target_MonitoringType)) {
   target_FineFuelLoading <- NA
   target_Duff <-  NA
   target_Sapling <- NA
@@ -153,8 +211,8 @@ Species_trees_protocol <- Trees %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   select(Species_ScientificName) %>% 
   drop_na() %>% 
@@ -165,8 +223,8 @@ Species_cover_protocol <- Cover %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   select(Species_ScientificName) %>% 
   drop_na() %>% 
@@ -310,7 +368,9 @@ leaflet(data = MetadataReport_SampleEvents %>%
 ```{r prep disturbance, include=FALSE}
 Disturbances_graph <- MetadataReport_Disturbances %>%
   group_by(
-    AdminUnit_Name, Macroplot_PurposeType, Macroplot_UV1, Macroplot_UV2, Disturbance_Date, Disturbance_Date_Year, SampleEvent_Date_Year, MonitoringStatus_Name
+    AdminUnit_Name, Macroplot_Type, Macroplot_Purpose, 
+    Macroplot_MonitoringType, Macroplot_ProjectUnit,
+    Disturbance_Date, Disturbance_Date_Year, SampleEvent_Date_Year, MonitoringStatus_Name
     ) %>%
   filter(
     Disturbance_Date_Year == SampleEvent_Date_Year
@@ -320,7 +380,7 @@ Disturbances_graph <- MetadataReport_Disturbances %>%
     ) %>%
   mutate(
     Disturbance_Date = as.Date(Disturbance_Date),
-    Macroplot_Num = Macroplot_UV1
+    Macroplot_Num = Macroplot_ProjectUnit
     ) %>%
   arrange(desc(MonitoringStatus_Name))
 ```
@@ -341,7 +401,10 @@ if(nrow(MetadataReport_Disturbances) == 0) {
               data = Disturbances_graph) +
     geom_point(aes(X = Disturbance_Date, y = Macroplot_Num, fill = MonitoringStatus_Name),
                data = Disturbances_graph, shape = 21, size = 2.5) +
-    facet_grid( ~ Macroplot_UV2) +
+    facet_grid(
+      rows = vars(),
+      cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+    ) +
     labs(title = "Disturbance History",
          y = "",
          x = "Year",
@@ -387,16 +450,16 @@ FuelLoad_graph <- Fuels %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
     SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
     ) %>%
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ) %>% 
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+  ) %>%
   dplyr::summarise(
     n_plots = n_distinct(Macroplot_Name),
     Avg_ThousHr_FuelLoad = mean(Plot_ThousHr_FuelLoad, na.rm = TRUE),
@@ -467,16 +530,16 @@ FuelDepth_graph <- Fuels %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
     SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
     ) %>%
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ) %>% 
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+  ) %>%
   dplyr::summarise(
     n_plots = n_distinct(Macroplot_Name),
     Avg_LittDep = mean(Plot_LittDep, na.rm = TRUE),
@@ -548,14 +611,18 @@ if(nrow(FuelLoad_graph) == 0) {
         "1-100hr"
       ))) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ) %>% 
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+    ) %>%
   mutate(
     Total_FuelLoad = sum(FuelLoad)
     ) %>% 
   
-  ggplot(aes(x = SampleEvent_Date_Year, y = FuelLoad, color = FuelClass)) +
+  ggplot(aes(
+    x = SampleEvent_Date_Year, 
+    y = FuelLoad, 
+    color = FuelClass
+    )) +
   geom_line(position = "stack") +
   geom_point(position = "stack") +
   geom_text(
@@ -563,8 +630,11 @@ if(nrow(FuelLoad_graph) == 0) {
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+    ) +
   labs(
     x = "Year",
     y = "Tons / Acre",
@@ -671,23 +741,29 @@ p_data <- FuelDepth_graph %>%
       "Duff"
   )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ) %>% 
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+  ) %>%
   mutate(
     Total_FuelDepth = sum(FuelDepth)
     ) %>% 
   
   ggplot() +
-  geom_bar(aes(x = SampleEvent_Date_Year, y = FuelDepth, fill = FuelClass),
-           position = "stack", stat = "identity") + 
+  geom_bar(aes(
+    x = SampleEvent_Date_Year, 
+    y = FuelDepth, 
+    fill = FuelClass
+    ), position = "stack", stat = "identity") + 
   geom_text(
     data = FuelLoad_graph,
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Average Depth (inches)",
@@ -793,23 +869,29 @@ p_data <- FuelLoad_graph %>%
       #"Duff"
   )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ) %>% 
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+  ) %>%
   mutate(
     Total_FuelLoad = sum(FuelLoad)
     ) %>% 
   
   ggplot() +
-  geom_bar(aes(x = SampleEvent_Date_Year, y = FuelLoad, fill = FuelClass),
-           position = "stack", stat = "identity") + 
+  geom_bar(aes(
+    x = SampleEvent_Date_Year, 
+    y = FuelLoad, 
+    fill = FuelClass
+    ), position = "stack", stat = "identity") + 
   geom_text(
     data = FuelLoad_graph,
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Tons / Acre",
@@ -902,16 +984,15 @@ Trees_graph <- Trees_merge %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
     SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
     ) %>% 
   # summarize number of plots visited per year OR per mon status
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
-    Macroplot_UV1, Macroplot_UV2, 
+    across(all_of(group_cols)),
     #MonitoringStatus_Name
     SampleEvent_Date_Year
   ) %>%
@@ -920,10 +1001,9 @@ Trees_graph <- Trees_merge %>%
   ) %>%
   # summarize data by year OR mon status AND species attributes
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, 
+    across(all_of(group_cols)),
     #MonitoringStatus_Name
-    ,SampleEvent_Date_Year
+    SampleEvent_Date_Year
     ,Species_Genus
     ,Species_ScientificName
     ,Species_UV2
@@ -992,17 +1072,16 @@ p_data <- Trees_graph %>%
       #"Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2
-    ,Species_Genus
+    across(all_of(group_cols)),
+    Species_Genus
     #,Species_ScientificName
   ) %>% 
   filter(
     sum(Density_ac) != 0
   ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_Genus
     ) %>% 
   mutate(
@@ -1023,8 +1102,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1132,8 +1214,7 @@ p_data <- Trees_graph %>%
       #"Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2
+    across(all_of(group_cols)),
     ,Species_Genus
     #,Species_ScientificName
   ) %>% 
@@ -1148,8 +1229,8 @@ p_data <- Trees_graph %>%
   #   sum(Density_ac) != 0
   # ) %>%
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_Genus
     ) %>% 
   mutate(
@@ -1173,8 +1254,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1278,17 +1362,16 @@ p_data <- Trees_graph %>%
       #"Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2
-    ,Species_Genus
+    across(all_of(group_cols)),
+    Species_Genus
     #,Species_ScientificName
   ) %>% 
   filter(
     sum(Density_ac) != 0
   ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_Genus
     #,Species_ScientificName
     ) %>% 
@@ -1311,8 +1394,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1421,20 +1507,15 @@ p_data <- Trees_graph %>%
       #"Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2
-    #,Species_Genus
-    #,Species_ScientificName
-    ,Species_UV2
+    across(all_of(group_cols)),
+    Species_UV2
   ) %>% 
   filter(
     sum(Density_ac) != 0
   ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    #,Species_Genus
-    #,Species_ScientificName
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_UV2
     ) %>% 
   mutate(
@@ -1456,8 +1537,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1567,20 +1651,15 @@ p_data <- Trees_graph %>%
       "Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2,
-    #,Species_Genus
-    ,Species_ScientificName
+    across(all_of(group_cols)),
+    Species_ScientificName
   ) %>% 
   filter(
     sum(Density_ac) != 0
   ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, 
-    #MonitoringStatus_Name
-    ,SampleEvent_Date_Year
-    #,Species_Genus
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_ScientificName
     ) %>% 
   mutate(
@@ -1603,8 +1682,11 @@ p_data <- Trees_graph %>%
         y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1717,11 +1799,8 @@ p_data <- Trees_graph %>%
     #,"intermediate
   )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    #,Species_Genus
-    #,MethodData_Status
-    #,SizeClass
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_UV2
     ) %>% 
   summarise(
@@ -1743,8 +1822,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1847,11 +1929,9 @@ p_data <- Trees_graph %>%
     "Overstory"
     )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    #,Species_Genus
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,MethodData_Status
-    #,SizeClass
     ) %>% 
   summarise(
     Total_Density_ac = sum(Density_ac),
@@ -1872,8 +1952,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -1981,9 +2064,8 @@ p_data <- Trees_graph %>%
       "Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    #,Species_Genus, MethodData_Status
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ) %>% 
   mutate(
     Total_Density_ac = sum(Density_ac),
@@ -1994,8 +2076,7 @@ p_data <- Trees_graph %>%
   filter(
     Total_Density_ac != 0) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
-    Macroplot_UV1, Macroplot_UV2
+    across(all_of(group_cols))
   ) %>%
   filter(
     SampleEvent_Date_Year == max(SampleEvent_Date_Year)
@@ -2004,15 +2085,15 @@ p_data <- Trees_graph %>%
 plot.gingrich.imperial(
   tpa = p_data$Total_Density_ac,
   ba = p_data$Total_BA_ft2,
-  label = p_data$Macroplot_UV1,
+  label = paste0(p_data$Macroplot_ProjectUnit,"\n(",p_data$Macroplot_MonitoringType,")"),
   color = TRUE,
   type = "p",
-  main = paste(target_park, "\nOverstory Stand Structure")
+  main = paste(target_park, max(p_data$SampleEvent_Date_Year), "\nOverstory Stand Structure")
 )
 # plot.gingrich.metric(
 #   tpa = p_data$Total_Density_ha,
 #   ba = p_data$Total_BA_m2,
-#   label = p_data$Macroplot_UV1,
+#   label = p_data$Macroplot_ProjectUnit,
 #   color = TRUE,
 #   type = "p",
 #   main = paste(target_park, "\nOverstory Stand Structure")
@@ -2064,9 +2145,11 @@ p_data <- Trees_graph %>%
       "Overstory"
       )) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ,Species_Genus, MethodData_Status, SizeClass
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+    ,Species_Genus
+    ,MethodData_Status
+    ,SizeClass
     ) %>% 
   mutate(
     Total_Density_ac = sum(Density_ac),
@@ -2089,8 +2172,11 @@ p_data <- Trees_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Stems / Acre",
@@ -2178,26 +2264,28 @@ Cover_graph <- Cover %>%
     AdminUnit_Name == target_park,
     Macroplot_Type == target_type,
     Macroplot_Purpose == target_purpose,
-    Macroplot_UV1 %in% target_ProjectUnit,
-    Macroplot_UV2 %in% target_MonitoringType
+    is.null(target_ProjectUnit) | Macroplot_ProjectUnit %in% target_ProjectUnit,
+    is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
     SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
     ) %>% 
   # summarize number of plots visited per year OR per mon status
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
   ) %>%
   dplyr::mutate(
     n_plots = n_distinct(Macroplot_Name)
   ) %>%
   # summarize data by year OR mon status AND species attributes
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type,
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    ,Species_LifeFormNameLocal, Species_NativityStatus
-    ,Species_Genus, Species_ScientificName
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
+    ,Species_LifeFormNameLocal
+    ,Species_NativityStatus
+    ,Species_Genus
+    ,Species_ScientificName
     ,n_plots
     ) %>%
   dplyr::summarise(
@@ -2259,12 +2347,8 @@ if(nrow(Cover_graph) == 0) {
 } else {
 p_data <- Cover_graph %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    # ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
-    # ,Species_NativityStatus
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Lifeform
   ) %>% 
   dplyr::summarise(
@@ -2285,8 +2369,11 @@ p_data <- Cover_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "% Cover",
@@ -2405,12 +2492,9 @@ p_data <- Cover_graph %>%
       )
     ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
-    # ,Species_NativityStatus
   ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
@@ -2430,8 +2514,11 @@ p_data <- Cover_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "% Cover",
@@ -2562,11 +2649,8 @@ p_data <- Cover_graph %>%
       )
     ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
-    # ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_NativityStatus
     ) %>% 
   dplyr::summarise(
@@ -2586,8 +2670,11 @@ p_data <- Cover_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "% Cover",
@@ -2696,12 +2783,9 @@ p_data <- Cover_graph %>%
       )
     ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
-    # ,Species_NativityStatus
   ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
@@ -2724,8 +2808,11 @@ p_data <- Cover_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "% Cover",
@@ -2827,12 +2914,9 @@ p_data <- Cover_graph %>%
       )
     ) %>% 
   group_by(
-    AdminUnit_Name, Macroplot_Purpose, Macroplot_Type, 
-    Macroplot_UV1, Macroplot_UV2, SampleEvent_Date_Year
+    across(all_of(group_cols)),
+    SampleEvent_Date_Year
     ,Species_LifeFormNameLocal
-    # ,Species_Genus
-    # ,Species_ScientificName
-    # ,Species_NativityStatus
     ) %>% 
   dplyr::summarise(
     Total_Cover = sum(Avg_PctCover),
@@ -2859,8 +2943,11 @@ p_data <- Cover_graph %>%
     aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
-  #facet_wrap( ~ Macroplot_UV1, ncol = 1) +
-  facet_grid(Macroplot_UV1 ~ Macroplot_UV2) +
+  #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
+  facet_grid(
+    rows = if (!is.null(target_ProjectUnit)) vars(Macroplot_ProjectUnit) else vars(),
+    cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+  ) +
   labs(
     x = "Year",
     y = "Height (ft)",
