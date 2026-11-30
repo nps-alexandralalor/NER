@@ -219,7 +219,7 @@
       matpoints(tpa, ba, pch = 16, col = 2, cex = 1.2)
     }
     if(!is.null(label)){
-      text(tpa + 15, ba - 2, labels = label, cex = 0.75)
+      text(tpa + 15, ba - 5, labels = label, cex = 0.75)
     }
   }
   #  par(oldpar);
