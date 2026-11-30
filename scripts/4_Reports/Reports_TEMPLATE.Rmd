@@ -97,8 +97,8 @@ remove(current_df,filtered_df)
 ### Target Values {.hidden}
 
 ```{r}
-target_park <- c("SHEN")
-target_type <- c("Forest")
+target_park <- c("RICH")
+target_type <- c("Grassland")
 target_purpose <- c("Fire Monitoring Handbook")
 
     
@@ -116,8 +116,10 @@ target_purpose <- c("Fire Monitoring Handbook")
 # if you want to select one variable, use <- c("")
 # if you want to select multiple variables, use <- c("","","")
 # if you want to select none / all variables, use <- NULL
-target_ProjectUnit <- c("Jarman Gap", "Riprap")
-target_MonitoringType <- c("Xeric Oak")
+target_ProjectUnit <- c("Malvern Hill")
+target_MonitoringType <- c("Warm Season")
+# select x-axis, either SampleEvent_Date_Year or MonitoringStatus_Name
+group_x_axis <- "MonitoringStatus_Name"
 
     MetadataReport_SampleEvents <- MetadataReport %>%
       filter(
@@ -138,27 +140,6 @@ target_MonitoringType <- c("Xeric Oak")
         is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType,
         MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
       )
-
-
-    # MetadataReport_SampleEvents <- MetadataReport %>%
-    #   filter(
-    #     AdminUnit_Name == target_park,
-    #     Macroplot_Type == target_type,
-    #     Macroplot_Purpose == target_purpose,
-    #     Macroplot_ProjectUnit %in% target_ProjectUnit,
-    #     Macroplot_MonitoringType %in% target_MonitoringType,
-    #     !MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
-    #     )
-    # 
-    # MetadataReport_Disturbances <- MetadataReport %>%
-    #   filter(
-    #     AdminUnit_Name == target_park,
-    #     Macroplot_Type == target_type,
-    #     Macroplot_Purpose == target_purpose,
-    #     Macroplot_ProjectUnit %in% target_ProjectUnit,
-    #     Macroplot_MonitoringType %in% target_MonitoringType,
-    #     MonitoringStatus_Name %in% c("Burn", "Herbicide", "Mechanical", "Mow")
-    #     )
 
 year_max <- as.numeric(format(Sys.Date(), "%Y")) + 1
 date_max <- as.Date(paste0(year_max, "-12-31"))
@@ -454,11 +435,13 @@ FuelLoad_graph <- Fuels %>%
     is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
-    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
+    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year),
+    MonitoringStatus_Order = as.numeric(MonitoringStatus_Order),
+    MonitoringStatus_Name = reorder(MonitoringStatus_Name, MonitoringStatus_Order)
     ) %>%
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   dplyr::summarise(
     n_plots = n_distinct(Macroplot_Name),
@@ -534,11 +517,13 @@ FuelDepth_graph <- Fuels %>%
     is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
-    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
-    ) %>%
+    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year),
+    MonitoringStatus_Order = as.numeric(MonitoringStatus_Order),
+    MonitoringStatus_Name = reorder(MonitoringStatus_Name, MonitoringStatus_Order)
+  ) %>%
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   dplyr::summarise(
     n_plots = n_distinct(Macroplot_Name),
@@ -612,22 +597,23 @@ if(nrow(FuelLoad_graph) == 0) {
       ))) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ) %>%
   mutate(
     Total_FuelLoad = sum(FuelLoad)
     ) %>% 
   
   ggplot(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]],
     y = FuelLoad, 
+    group = FuelClass,
     color = FuelClass
     )) +
   geom_line(position = "stack") +
   geom_point(position = "stack") +
   geom_text(
     data = FuelLoad_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -636,16 +622,18 @@ if(nrow(FuelLoad_graph) == 0) {
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
     ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Tons / Acre",
     color = "Fuel Class",
     title = paste(target_park, target_type, "Fuel Loading")
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   ylim(0, NA) +
   scale_color_manual(values = c("Litter" = "#619CFF", "1-100hr" = "darkorange")) +
   theme_minimal() +
@@ -659,12 +647,14 @@ if(nrow(FuelLoad_graph) == 0) {
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+      )
+  }} +
   geom_hline(
     yintercept = target_FineFuelLoading, 
     linetype = "dashed", 
@@ -742,7 +732,7 @@ p_data <- FuelDepth_graph %>%
   )) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   mutate(
     Total_FuelDepth = sum(FuelDepth)
@@ -750,13 +740,14 @@ p_data <- FuelDepth_graph %>%
   
   ggplot() +
   geom_bar(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]], 
     y = FuelDepth, 
+    group = FuelClass,
     fill = FuelClass
     ), position = "stack", stat = "identity") + 
   geom_text(
     data = FuelLoad_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -765,16 +756,18 @@ p_data <- FuelDepth_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Average Depth (inches)",
     fill = "Fuel Class",
     title = paste(target_park, target_type, "Fuel Depth")
   ) +
-  scale_x_continuous(
-    limits = c((year_min), year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_fill_manual(values = c("Litter" = "#BFEFFF", "Duff" = "#619CFF")) +
   theme_minimal() +
   theme(
@@ -787,12 +780,14 @@ p_data <- FuelDepth_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_Duff, 
     linetype = "dashed", 
@@ -801,7 +796,7 @@ p_data <- FuelDepth_graph %>%
     )
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -870,7 +865,7 @@ p_data <- FuelLoad_graph %>%
   )) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   mutate(
     Total_FuelLoad = sum(FuelLoad)
@@ -878,13 +873,14 @@ p_data <- FuelLoad_graph %>%
   
   ggplot() +
   geom_bar(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]], 
     y = FuelLoad, 
+    group = FuelClass,
     fill = FuelClass
     ), position = "stack", stat = "identity") + 
   geom_text(
     data = FuelLoad_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -893,16 +889,18 @@ p_data <- FuelLoad_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Tons / Acre",
     fill = "Fuel Class",
     title = paste(target_park, target_type, "Fuel Loading")
   ) +
-  scale_x_continuous(
-    limits = c((year_min), year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   theme_minimal() +
   theme(
     axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
@@ -914,15 +912,17 @@ p_data <- FuelLoad_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -988,22 +988,21 @@ Trees_graph <- Trees_merge %>%
     is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
-    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
-    ) %>% 
-  # summarize number of plots visited per year OR per mon status
+    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year),
+    MonitoringStatus_Order = as.numeric(MonitoringStatus_Order),
+    MonitoringStatus_Name = reorder(MonitoringStatus_Name, MonitoringStatus_Order)
+  ) %>%
   group_by(
     across(all_of(group_cols)),
-    #MonitoringStatus_Name
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   dplyr::mutate(
     n_plots = n_distinct(Macroplot_Name)
   ) %>%
-  # summarize data by year OR mon status AND species attributes
+  # summarize data by species attributes
   group_by(
     across(all_of(group_cols)),
-    #MonitoringStatus_Name
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_Genus
     ,Species_ScientificName
     ,Species_UV2
@@ -1011,25 +1010,25 @@ Trees_graph <- Trees_merge %>%
     ,n_plots
     ) %>%
   dplyr::summarise(
-    Seedling_Count  = sum(Seedling_Count),
-    Seedling_Density_ac = round((mean(Seedling_Dens_ac, na.rm = TRUE)),1),
-    Seedling_Density_ha = round((mean(Seedling_Dens_ha, na.rm = TRUE)),1),
+    Seedling_Count       = sum(Seedling_Count),
+    Seedling_Density_ac  = round((mean(Seedling_Dens_ac, na.rm = TRUE)),1),
+    Seedling_Density_ha  = round((mean(Seedling_Dens_ha, na.rm = TRUE)),1),
     
-    Sapling_Count = sum(Sapling_Count),
-    Sapling_Density_ac = round((mean(Sapling_Dens_ac, na.rm = TRUE)),1),
-    Sapling_Density_ha = round((mean(Sapling_Dens_ha, na.rm = TRUE)),1),
+    Sapling_Count        = sum(Sapling_Count),
+    Sapling_Density_ac   = round((mean(Sapling_Dens_ac, na.rm = TRUE)),1),
+    Sapling_Density_ha   = round((mean(Sapling_Dens_ha, na.rm = TRUE)),1),
     
-    Pole_Count = sum(Pole_Count),
-    Pole_Density_ac = round((mean(Pole_Dens_ac, na.rm = TRUE)),0),
-    Pole_Density_ha = round((mean(Pole_Dens_ha, na.rm = TRUE)),0),
-    Pole_BA_ft2 = round((mean(Pole_BA_ft2, na.rm = TRUE)), 2),
-    Pole_BA_m2 = round((mean(Pole_BA_m2, na.rm = TRUE)), 2),
+    Pole_Count           = sum(Pole_Count),
+    Pole_Density_ac      = round((mean(Pole_Dens_ac, na.rm = TRUE)),0),
+    Pole_Density_ha      = round((mean(Pole_Dens_ha, na.rm = TRUE)),0),
+    Pole_BA_ft2          = round((mean(Pole_BA_ft2, na.rm = TRUE)), 2),
+    Pole_BA_m2           = round((mean(Pole_BA_m2, na.rm = TRUE)), 2),
     
-    Overstory_Count = sum(Overstory_Count),
+    Overstory_Count      = sum(Overstory_Count),
     Overstory_Density_ac = round((mean(Overstory_Dens_ac, na.rm = TRUE)),0),
     Overstory_Density_ha = round((mean(Overstory_Dens_ha, na.rm = TRUE)),0),
-    Overstory_BA_ft2 = round((mean(Overstory_BA_ft2, na.rm = TRUE)), 2),
-    Overstory_BA_m2 = round((mean(Overstory_BA_m2, na.rm = TRUE)), 2),
+    Overstory_BA_ft2     = round((mean(Overstory_BA_ft2, na.rm = TRUE)), 2),
+    Overstory_BA_m2      = round((mean(Overstory_BA_m2, na.rm = TRUE)), 2),
     
     .groups = "drop"
   ) %>% 
@@ -1081,7 +1080,7 @@ p_data <- Trees_graph %>%
   ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_Genus
     ) %>% 
   mutate(
@@ -1092,14 +1091,15 @@ p_data <- Trees_graph %>%
   ggplot() +
   geom_bar(
     aes(
-      x = SampleEvent_Date_Year, 
+      x = .data[[group_x_axis]], 
       y = Total_Density_ac, 
+      group = Species_Genus,
       fill = Species_Genus
       ),
     position = "stack", stat = "identity") +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1108,16 +1108,18 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     fill = "Genus",
     title = paste(target_park, target_type, "Seedling Tree Density")
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_fill_manual(values = genus_colors, na.value = na_color, drop = FALSE) +
   guides(fill = guide_legend(ncol = 2)) +
   theme_minimal() +
@@ -1131,12 +1133,14 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
 p_data
@@ -1230,7 +1234,7 @@ p_data <- Trees_graph %>%
   # ) %>%
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_Genus
     ) %>% 
   mutate(
@@ -1241,8 +1245,9 @@ p_data <- Trees_graph %>%
   ggplot() +
   geom_bar(
     aes(
-      x = SampleEvent_Date_Year,
+      x = .data[[group_x_axis]],
       y = Total_Density_ac,
+      group = Species_Genus,
       fill = Species_Genus
       ),
     # position_dodge means the bars will display side by side
@@ -1251,7 +1256,7 @@ p_data <- Trees_graph %>%
     ) +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1260,17 +1265,19 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     fill = "Genus",
     title = paste(target_park, target_type, "Sapling Tree Density"),
     caption = expression("*80 stems/ac (200 stems/ha) is equivalent to 1 sapling found in a sample area of 50m"^2)
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_fill_manual(values = genus_colors, na.value = na_color, drop = FALSE) +
   theme_minimal() +
   theme(
@@ -1283,12 +1290,14 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_Sapling, 
     linetype = "dashed", 
@@ -1371,7 +1380,7 @@ p_data <- Trees_graph %>%
   ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_Genus
     #,Species_ScientificName
     ) %>% 
@@ -1382,16 +1391,17 @@ p_data <- Trees_graph %>%
 
   ggplot(
     aes(
-      x = SampleEvent_Date_Year,
+      x = .data[[group_x_axis]],
       y = Total_Density_ac,
-      color = Species_Genus,
+      group = Species_Genus,
+      color = Species_Genus
       )
   ) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1400,17 +1410,19 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     color = "Genus",
     title = paste(target_park, target_type, "Pole Tree Density"),
     caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 250m"^2)
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = genus_colors, na.value = na_color, drop = FALSE) +
   ylim(0, NA) +
   theme_minimal() +
@@ -1424,15 +1436,17 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -1515,7 +1529,7 @@ p_data <- Trees_graph %>%
   ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_UV2
     ) %>% 
   mutate(
@@ -1525,16 +1539,17 @@ p_data <- Trees_graph %>%
 
   ggplot(
     aes(
-      x = SampleEvent_Date_Year,
+      x = .data[[group_x_axis]],
       y = Total_Density_ac,
-      color = Species_UV2,
+      group = Species_UV2,
+      color = Species_UV2
       )
   ) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1543,17 +1558,19 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     color = "Habitat",
     title = paste(target_park, target_type, "Pole Tree Density"),
     caption = expression("*16 stems/ac (40 stems/ha) is equivalent to 1 tree found in a sample area of 250m"^2)
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = c("mesic" = "#619CFF", "xeric" = "darkgoldenrod", "intermediate" = "grey")) +
   ylim(0, NA) +
   theme_minimal() +
@@ -1567,12 +1584,14 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_PoleXericDens, 
     linetype = "dashed", 
@@ -1585,7 +1604,7 @@ p_data <- Trees_graph %>%
     )
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -1659,7 +1678,7 @@ p_data <- Trees_graph %>%
   ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_ScientificName
     ) %>% 
   mutate(
@@ -1669,16 +1688,17 @@ p_data <- Trees_graph %>%
 
   ggplot(
     aes(
-      x = SampleEvent_Date_Year, #MonitoringStatus_Name, 
+      x = .data[[group_x_axis]], 
       y = Total_Density_ac,
-      color = Species_ScientificName,
+      group = Species_ScientificName,
+      color = Species_ScientificName
       )
   ) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, #MonitoringStatus_Name, 
+    aes(x = .data[[group_x_axis]], 
         y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
@@ -1688,17 +1708,19 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     color = "Species",
     title = paste(target_park, target_type, "Overstory Tree Density"),
     caption = expression("*4 stems/ac (10 stems/ha) is equivalent to 1 tree found in a sample area of 1,000m"^2)
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = species_colors, na.value = na_color, drop = FALSE) +
   ylim(0, NA) +
   theme_minimal() +
@@ -1712,15 +1734,17 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -1800,7 +1824,7 @@ p_data <- Trees_graph %>%
   )) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_UV2
     ) %>% 
   summarise(
@@ -1812,14 +1836,15 @@ p_data <- Trees_graph %>%
   ggplot() +
   geom_bar(
     aes(
-      x = SampleEvent_Date_Year, 
+      x = .data[[group_x_axis]], 
       y = Total_Density_ac, 
+      group = Species_UV2,
       fill = Species_UV2
       ),
     position = "fill", stat = "identity") +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1828,16 +1853,18 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     fill = "Habitat",
     title = paste(target_park, target_type, "Overstory Tree Relative Density"),
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_y_continuous(labels = scales::percent) +
   scale_fill_manual(values = c("mesic" = "#619CFF", "xeric" = "darkgoldenrod")) +
   theme_minimal() +
@@ -1851,12 +1878,14 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
     geom_hline(
     yintercept = target_OverstoryXericRatio/100, 
     linetype = "dashed", 
@@ -1930,7 +1959,7 @@ p_data <- Trees_graph %>%
     )) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,MethodData_Status
     ) %>% 
   summarise(
@@ -1942,14 +1971,15 @@ p_data <- Trees_graph %>%
   ggplot() +
   geom_bar(
     aes(
-      x = SampleEvent_Date_Year, 
+      x = .data[[group_x_axis]], 
       y = Total_Density_ac, 
+      group = MethodData_Status,
       fill = MethodData_Status
       ),
     position = "stack", stat = "identity") +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -1958,17 +1988,19 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     fill = "Status",
     title = paste(target_park, target_type, "Overstory Tree Density"),
     caption = expression("*4 stems/ac (10 stems/ha) is equivalent to 1 tree found in a sample area of 1,000m"^2)
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_fill_manual(values = c("L" = "#009E73", "D" = "#D55E00")) +
   theme_minimal() +
   theme(
@@ -1981,15 +2013,17 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -2036,96 +2070,6 @@ download_this(p, icon = NULL,
 
 \newpage
 
-### Overstory - Gingrich Stocking Graph
-
-```{r}
-if(target_type == "Forest" & !(is.na(target_StockingLow))) {
-  kable(Objectives_Forest %>% 
-          filter(Num == 6) %>% 
-          select(Objective)
-        )
-}
-```
-
-```{r gingrich-plot, fig.width=10, fig.height=8}
-if(nrow(Trees_graph) == 0) {
-  p_data <- "No data available for this selection."
-} else {
-p_data <- Trees_graph %>% 
-  filter(
-    MethodData_Status %in% c(
-      "L"
-      #"D"
-      ),
-    SizeClass %in% c(
-      #"Seedling"
-      #"Sapling"
-      #"Pole"
-      "Overstory"
-      )) %>% 
-  group_by(
-    across(all_of(group_cols)),
-    SampleEvent_Date_Year
-    ) %>% 
-  mutate(
-    Total_Density_ac = sum(Density_ac),
-    Total_Density_ha = sum(Density_ha),
-    Total_BA_ft2 = sum(BA_ft2),
-    Total_BA_m2 = sum(BA_m2)
-    ) %>% 
-  filter(
-    Total_Density_ac != 0) %>% 
-  group_by(
-    across(all_of(group_cols))
-  ) %>%
-  filter(
-    SampleEvent_Date_Year == max(SampleEvent_Date_Year)
-  )
-
-plot.gingrich.imperial(
-  tpa = p_data$Total_Density_ac,
-  ba = p_data$Total_BA_ft2,
-  label = paste0(p_data$Macroplot_ProjectUnit,"\n(",p_data$Macroplot_MonitoringType,")"),
-  color = TRUE,
-  type = "p",
-  main = paste(target_park, max(p_data$SampleEvent_Date_Year), "\nOverstory Stand Structure")
-)
-# plot.gingrich.metric(
-#   tpa = p_data$Total_Density_ha,
-#   ba = p_data$Total_BA_m2,
-#   label = p_data$Macroplot_ProjectUnit,
-#   color = TRUE,
-#   type = "p",
-#   main = paste(target_park, "\nOverstory Stand Structure")
-# )
-}
-```
-
-```{r include=FALSE}
-# save when ready
-if(is.character(p_data)) {
-  p_data
-} else {
-jpeg(
-  filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Overstory.jpg"),
-  width = 10, height = 8, units = "in", res = 300
-)
-
-plot.gingrich.imperial(
-  tpa = p_data$Total_Density_ac,
-  ba = p_data$Total_BA_ft2,
-  label = p_data$SampleEvent_Date_Year,
-  color = TRUE,
-  type = "p",
-  main = paste(target_park, target_ProjectUnit, "\nOverstory Stand Structure")
-)
-
-dev.off()
-}
-```
-
-\newpage
-
 ### All Size Classes
 
 ```{r, include=FALSE}
@@ -2146,7 +2090,7 @@ p_data <- Trees_graph %>%
       )) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_Genus
     ,MethodData_Status
     ,SizeClass
@@ -2162,14 +2106,15 @@ p_data <- Trees_graph %>%
   ggplot() +
   geom_bar(
     aes(
-      x = SampleEvent_Date_Year, 
+      x = .data[[group_x_axis]], 
       y = Total_Density_ac, 
+      group = SizeClass,
       fill = SizeClass
       ),
     position = "stack", stat = "identity") +
   geom_text(
     data = Trees_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2178,16 +2123,18 @@ p_data <- Trees_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Stems / Acre",
     fill = "Size Class",
     title = paste(target_park, target_type, "Tree Density")
   ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-  ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   theme_minimal() +
   theme(
     axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
@@ -2199,15 +2146,17 @@ p_data <- Trees_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
@@ -2254,6 +2203,97 @@ download_this(p, icon = NULL,
 
 \newpage
 
+### Overstory - Gingrich Stocking Graph
+
+```{r}
+if(target_type == "Forest" & !(is.na(target_StockingLow))) {
+  kable(Objectives_Forest %>% 
+          filter(Num == 6) %>% 
+          select(Objective)
+        )
+}
+```
+
+```{r gingrich-plot, fig.width=10, fig.height=8}
+if(nrow(Trees_graph) == 0) {
+  p_data <- "No data available for this selection."
+} else {
+p_data <- Trees_graph %>% 
+  filter(
+    MethodData_Status %in% c(
+      "L"
+      #"D"
+      ),
+    SizeClass %in% c(
+      #"Seedling"
+      #"Sapling"
+      #"Pole"
+      "Overstory"
+      )) %>% 
+  group_by(
+    across(all_of(group_cols)),
+    across(all_of(group_x_axis))
+    ) %>% 
+  mutate(
+    Total_Density_ac = sum(Density_ac),
+    Total_Density_ha = sum(Density_ha),
+    Total_BA_ft2 = sum(BA_ft2),
+    Total_BA_m2 = sum(BA_m2)
+    ) %>% 
+  filter(
+    Total_Density_ac != 0) %>% 
+  group_by(
+    across(all_of(group_cols))
+  ) %>%
+  filter(
+    as.numeric(.data[[group_x_axis]]) ==
+      max(as.numeric(.data[[group_x_axis]]), na.rm = TRUE)
+  )
+
+plot.gingrich.imperial(
+  tpa = p_data$Total_Density_ac,
+  ba = p_data$Total_BA_ft2,
+  label = paste0(p_data$Macroplot_ProjectUnit,"\n(",p_data$Macroplot_MonitoringType,")"),
+  color = TRUE,
+  type = "p",
+  main = paste(target_park, "\nOverstory Stand Structure")
+)
+# plot.gingrich.metric(
+#   tpa = p_data$Total_Density_ha,
+#   ba = p_data$Total_BA_m2,
+#   label = p_data$Macroplot_ProjectUnit,
+#   color = TRUE,
+#   type = "p",
+#   main = paste(target_park, "\nOverstory Stand Structure")
+# )
+}
+```
+
+```{r include=FALSE}
+# # save when ready
+# if(is.character(p_data)) {
+#   p_data
+# } else {
+# jpeg(
+#   filename = paste0(path_save, target_park, "_", target_ProjectUnit, "_", target_MonitoringType, "_Trees Overstory.jpg"),
+#   width = 10, height = 8, units = "in", res = 300
+# )
+# 
+# plot.gingrich.imperial(
+#   tpa = p_data$Total_Density_ac,
+#   ba = p_data$Total_BA_ft2,
+#   label = paste0(p_data$Macroplot_ProjectUnit,"\n(",p_data$Macroplot_MonitoringType,")"),
+#   color = TRUE,
+#   type = "p",
+#   main = paste(target_park, "\nOverstory Stand Structure")
+# )
+# 
+# dev.off()
+# }
+```
+
+\newpage
+
 ## Cover
 
 ### Prep {.hidden}
@@ -2268,20 +2308,21 @@ Cover_graph <- Cover %>%
     is.null(target_MonitoringType) | Macroplot_MonitoringType %in% target_MonitoringType
     ) %>% 
   mutate(
-    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year)
-    ) %>% 
-  # summarize number of plots visited per year OR per mon status
+    SampleEvent_Date_Year = as.numeric(SampleEvent_Date_Year),
+    MonitoringStatus_Order = as.numeric(MonitoringStatus_Order),
+    MonitoringStatus_Name = reorder(MonitoringStatus_Name, MonitoringStatus_Order)
+  ) %>%
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
   ) %>%
   dplyr::mutate(
     n_plots = n_distinct(Macroplot_Name)
   ) %>%
-  # summarize data by year OR mon status AND species attributes
+  # summarize data by species attributes
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_LifeFormNameLocal
     ,Species_NativityStatus
     ,Species_Genus
@@ -2348,7 +2389,7 @@ if(nrow(Cover_graph) == 0) {
 p_data <- Cover_graph %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Lifeform
   ) %>% 
   dplyr::summarise(
@@ -2358,15 +2399,16 @@ p_data <- Cover_graph %>%
 
   
   ggplot(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]], 
     y = Total_Cover,
+    group = Lifeform,
     color = Lifeform
     )) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2375,16 +2417,18 @@ p_data <- Cover_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "% Cover",
     color = "Lifeform",
     title = paste(target_park, target_type, "Woody Cover")
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = c("Herbaceous" = "forestgreen", "Woody" = "darkorange", "Substrate" = "darkgrey")) +
   ylim(0, NA) +
   theme_minimal() +
@@ -2398,12 +2442,14 @@ p_data <- Cover_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     )  +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_Shrub, 
     linetype = "dashed", 
@@ -2493,7 +2539,7 @@ p_data <- Cover_graph %>%
     ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_LifeFormNameLocal
   ) %>% 
   dplyr::summarise(
@@ -2503,15 +2549,16 @@ p_data <- Cover_graph %>%
 
   
   ggplot(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]], 
     y = Total_Cover,
+    group = Species_LifeFormNameLocal,
     color = Species_LifeFormNameLocal
     )) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2520,16 +2567,18 @@ p_data <- Cover_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "% Cover",
     color = "Lifeform",
     title = paste(target_park, target_type, "Shrub Cover")
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = c("Tree" = "lightgoldenrod", "Shrub" = "darkorange")) +
   ylim(0, NA) +
   theme_minimal() +
@@ -2543,12 +2592,14 @@ p_data <- Cover_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     )  +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_Shrub, 
     linetype = "dashed", 
@@ -2650,7 +2701,7 @@ p_data <- Cover_graph %>%
     ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_NativityStatus
     ) %>% 
   dplyr::summarise(
@@ -2659,15 +2710,16 @@ p_data <- Cover_graph %>%
     ) %>%
   
   ggplot(aes(
-    x = SampleEvent_Date_Year, 
+    x = .data[[group_x_axis]], 
     y = Total_Cover,
+    group = Species_NativityStatus,
     color = Species_NativityStatus
     )) +
   geom_line() +
   geom_point() +
   geom_text(
     data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2676,16 +2728,18 @@ p_data <- Cover_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "% Cover",
     color = "Nativity",
     title = paste(target_park, target_type, "Grass & Forb Cover")
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   scale_color_manual(values = c("Native" = "forestgreen", "Nonnative" = "lightgoldenrod", "Invasive" = "darkorange", "Unknown" = "grey")) +
   ylim(0, NA) +
   theme_minimal() +
@@ -2699,12 +2753,14 @@ p_data <- Cover_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     )  +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
+    )
+  }} +
   geom_hline(
     yintercept = target_Native, 
     linetype = "dashed", 
@@ -2784,7 +2840,7 @@ p_data <- Cover_graph %>%
     ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_LifeFormNameLocal
   ) %>% 
   dplyr::summarise(
@@ -2795,8 +2851,9 @@ p_data <- Cover_graph %>%
   ggplot() +
   geom_col(
     aes(
-      x = SampleEvent_Date_Year,
+      x = .data[[group_x_axis]],
       y = Total_Cover,
+      group = Species_LifeFormNameLocal,
       fill = Species_LifeFormNameLocal
       ),
     # position_dodge means the bars will display side by side
@@ -2805,7 +2862,7 @@ p_data <- Cover_graph %>%
   ) +
   geom_text(
     data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2814,16 +2871,18 @@ p_data <- Cover_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "% Cover",
     fill = "Lifeform",
     title = paste(target_park, target_type, "Cover")
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   theme_minimal() +
   theme(
     axis.text.x = element_text(size = 8, angle = 90, hjust = 0.5, vjust = 0.5),
@@ -2835,12 +2894,14 @@ p_data <- Cover_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
 p_data
@@ -2915,7 +2976,7 @@ p_data <- Cover_graph %>%
     ) %>% 
   group_by(
     across(all_of(group_cols)),
-    SampleEvent_Date_Year
+    across(all_of(group_x_axis))
     ,Species_LifeFormNameLocal
     ) %>% 
   dplyr::summarise(
@@ -2930,8 +2991,9 @@ p_data <- Cover_graph %>%
   ggplot() +
   geom_col(
     aes(
-      x = SampleEvent_Date_Year,
+      x = .data[[group_x_axis]],
       y = Max_Ht_ft,
+      group = Species_LifeFormNameLocal,
       fill = Species_LifeFormNameLocal
       ),
     # position_dodge means the bars will display side by side
@@ -2940,7 +3002,7 @@ p_data <- Cover_graph %>%
   ) +
   geom_text(
     data = Cover_graph,
-    aes(x = SampleEvent_Date_Year, y = 0, label = n_plots),
+    aes(x = .data[[group_x_axis]], y = 0, label = n_plots),
     vjust = 0.3, size = 3, color = "grey40"
   ) +
   #facet_grid(Macroplot_ProjectUnit ~ Macroplot_MonitoringType) +
@@ -2949,16 +3011,18 @@ p_data <- Cover_graph %>%
     cols = if (!is.null(target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
   ) +
   labs(
-    x = "Year",
+    x = "",
     y = "Height (ft)",
     fill = "Lifeform",
     title = paste(target_park, target_type, "Understory Height")
     ) +
-  scale_x_continuous(
-    limits = c(year_min, year_max),
-    breaks = seq(year_min, year_max, by = 1),
-    expand = expansion(mult = c(0, 0))
-    ) +
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    scale_x_continuous(
+      limits = c(year_min, year_max),
+      breaks = seq(year_min, year_max, by = 1),
+      expand = expansion(mult = c(0, 0))
+    )
+  }} +
   ylim(0, NA) +
   theme_minimal() +
   theme(
@@ -2971,15 +3035,17 @@ p_data <- Cover_graph %>%
     axis.text.y = element_text(size = 8),
     panel.grid.minor = element_blank()
     ) +
-  geom_vline(
-    data = MetadataReport_Disturbances,
-    aes(xintercept = Disturbance_Date_Year - 0.5),
-    linetype = "dashed",
-    color = "red"
+  {if (group_x_axis == "SampleEvent_Date_Year") {
+    geom_vline(
+      data = MetadataReport_Disturbances,
+      aes(xintercept = Disturbance_Date_Year - 0.5),
+      linetype = "dashed",
+      color = "red"
     )
+  }}
 }
 
-#p_data
+p_data
 ```
 
 ```{r}
