@@ -52,8 +52,8 @@ library(leaflet)
 ### Adjust File Paths {.hidden}
 
 ```{r file paths, include=FALSE}
-path_main <- "E:/Allie/FireFX_NER/FFI_DATA_MANAGEMENT/"
-#path_main <- "Z:/NER/SHEN/RAD/Fire/Fire Mgmt/FIRE_ECOLOGIST_FILES/FFI_DATA_MANAGEMENT/"
+#path_main <- "E:/Allie/FireFX_NER/FFI_DATA_MANAGEMENT/"
+path_main <- "Z:/NER/SHEN/RAD/Fire/Fire Mgmt/FIRE_ECOLOGIST_FILES/FFI_DATA_MANAGEMENT/"
 path_data <- paste0(path_main, "Exports_Reporting/FFI/")
 path_save <- paste0(here(), "/output/graphs/")
 ## Source Code for Gingrich Stocking Chart and Monitoring Objectives
@@ -97,8 +97,8 @@ remove(current_df,filtered_df)
 ### Target Values {.hidden}
 
 ```{r}
-target_park <- c("RICH")
-target_type <- c("Grassland")
+target_park <- c("NERI")
+target_type <- c("Forest")
 target_purpose <- c("Fire Monitoring Handbook")
 
     
@@ -116,10 +116,10 @@ target_purpose <- c("Fire Monitoring Handbook")
 # if you want to select one variable, use <- c("")
 # if you want to select multiple variables, use <- c("","","")
 # if you want to select none / all variables, use <- NULL
-target_ProjectUnit <- c("Malvern Hill")
-target_MonitoringType <- c("Warm Season")
+target_ProjectUnit <- c("Arrowhead")
+target_MonitoringType <- c("Mixed Oak")
 # select x-axis, either SampleEvent_Date_Year or MonitoringStatus_Name
-group_x_axis <- "MonitoringStatus_Name"
+group_x_axis <- "SampleEvent_Date_Year"
 
     MetadataReport_SampleEvents <- MetadataReport %>%
       filter(
@@ -1083,9 +1083,10 @@ p_data <- Trees_graph %>%
     across(all_of(group_x_axis))
     ,Species_Genus
     ) %>% 
-  mutate(
-    Total_Density_ac = sum(Density_ac),
-    Total_Density_ha = sum(Density_ha)
+  summarise(
+    Total_Density_ac = sum(Density_ac, na.rm = TRUE),
+    Total_Density_ha = sum(Density_ha, na.rm = TRUE),
+    .groups = "drop"
     ) %>% 
     
   ggplot() +
