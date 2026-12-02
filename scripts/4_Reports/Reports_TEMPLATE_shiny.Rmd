@@ -24,7 +24,7 @@ knitr::opts_chunk$set(echo = FALSE, error = FALSE, warning = FALSE, message = FA
 # install.packages("tidyverse")
 # install.packages("kableExtra")
 # install.packages("ggplot2")
-# install.packages("RefManageR")
+# install.packages("shiny")
 ```
 
 ```{r load packages, include=FALSE}
@@ -32,39 +32,22 @@ knitr::opts_chunk$set(echo = FALSE, error = FALSE, warning = FALSE, message = FA
 library(tidyverse)
 # "kableExtra" is used to produce formatted tables
 library(kableExtra)
-library(ggplot2)
 library(stringr)
 library(DT)
 library(fs)
-# ggplot2 is used for graphing. gganimate creates graph animations patchwork stitches graphs together
+# ggplot2 is used for graphing
 library(ggplot2)
-#library(gganimate)
+# patchwork stitches graphs together
 library(patchwork)
 library(RColorBrewer)
-# zotero reference manager
-library(RefManageR)
 # shannon diversity index
 library(vegan)
 library(here)
 # download button
 library(downloadthis)
-```
-
-### References {.hidden}
-
-```{r references, include=FALSE}
-# ZoteroUserID <- "3306456"
-# ZoteroAPIkey <- "F7k8Rp07XhH9rIqiKP1ob0uB"
-# ZoteroFolderKey <- "DGJVBG7G"
-# 
-# bib <- ReadZotero(
-#   user = ZoteroUserID,
-#   .params = list(
-#     collection = ZoteroFolderKey,
-#     key = ZoteroAPIkey,
-#     limit = 100),
-#   temp.file = "zotero_refs.bib",
-#   delete.file = FALSE)
+# for maps
+library(leaflet)
+library(shiny)
 ```
 
 ### Adjust File Paths {.hidden}
@@ -74,7 +57,7 @@ path_main <- "Z:/NER/SHEN/RAD/Fire/Fire Mgmt/FIRE_ECOLOGIST_FILES/FFI_DATA_MANAG
 path_data <- paste0(path_main, "Exports_Reporting/FFI/")
 path_save <- paste0(here(), "/output/graphs/")
 ## Source Code for Gingrich Stocking Chart
-source(paste0(here(), "/scripts/4_Reports/Gingrich Stocking Chart.R"))
+source(paste0(here(), "/scripts/4_Reports/gingrich stocking chart.R"))
 ```
 
 ### Load Data {.hidden}
@@ -84,120 +67,43 @@ MetadataReport <- read.csv(paste0(path_data, "all_metadata.csv"))
 SpeciesReport <- read.csv(paste0(path_data, "all_species_info.csv"))
 Fuels <- read.csv(paste0(path_data, "fuels.csv"))
 Trees <- read.csv(paste0(path_data, "trees.csv"))
-Cover <- read.csv(paste0(path_data, "cover_points.csv"))
-# Cover_SpComp <- read.csv(paste0(path_data, "cover_comp.csv"))
-# PostBurn <- read.csv(paste0(path_data, "post.csv"))
-# Shrubs <- read.csv(paste0(path_data, "shrubs.csv"))
+Cover <- read.csv(paste0(path_data, "cover.csv"))
+```
+
+### Grouping Variables {.hidden}
+
+```{r}
+# Specify grouping variables in data frames
+df_names <- c("Trees", "Fuels", "Cover", "MetadataReport")
+
+for (name in df_names) {
+  # load data
+  current_df <- get(name)
+  
+  # assign columns for your grouping variables.
+  filtered_df <- current_df %>% 
+    rename(Macroplot_ProjectUnit = Macroplot_UV1) %>% 
+    rename(Macroplot_MonitoringType = Macroplot_UV2)
+  
+  # rename and save
+  assign(name, filtered_df)
+}
+
+remove(current_df,filtered_df)
+
+# Merge Species mesic/xeric info with Trees data
+SpeciesReport_merge <- SpeciesReport %>% 
+  select(AdminUnit_Name, Species_ScientificName, Species_UV1, Species_UV2)
+Trees <- left_join(Trees, SpeciesReport_merge, by = c("AdminUnit_Name", "Species_ScientificName"))
+
+remove(SpeciesReport_merge)
 ```
 
 ### Target Values {.hidden}
 
-```{r}
-target_park <- c("SHEN")
-target_type <- c("Forest")
-target_purpose <- c("Fire Monitoring Handbook")
-
-server <- function(input, output, session) {
-  
-  # Project Units available for the selected
-  # Park + Type + Purpose
-  project_units <- reactive({
-    
-    MetadataReport %>%
-      filter(
-        AdminUnit_Name == input$park,
-        Macroplot_Type == input$type,
-        Macroplot_Purpose == input$purpose
-      ) %>%
-      pull(Macroplot_UV1) %>%
-      unique() %>%
-      sort()
-  })
-  
-  
-  # Update Project Unit choices
-  observe({
-    
-    updateSelectizeInput(
-      session,
-      "project_unit",
-      choices = project_units(),
-      selected = project_units()
-    )
-    
-  })
-  
-  
-  # Monitoring Types available for selected
-  # Park + Type + Purpose + Project Unit
-  monitoring_types <- reactive({
-    
-    MetadataReport %>%
-      filter(
-        AdminUnit_Name == input$park,
-        Macroplot_Type == input$type,
-        Macroplot_Purpose == input$purpose,
-        Macroplot_UV1 %in% input$project_unit
-      ) %>%
-      pull(Macroplot_UV2) %>%
-      unique() %>%
-      sort()
-  })
-  
-  
-  # Update Monitoring Type choices
-  observe({
-    
-    updateSelectizeInput(
-      session,
-      "monitoring_type",
-      choices = monitoring_types(),
-      selected = monitoring_types()
-    )
-    
-  })
-  
-  
-  # Sample Events
-  MetadataReport_SampleEvents <- reactive({
-    
-    MetadataReport %>%
-      filter(
-        AdminUnit_Name == input$park,
-        Macroplot_Type == input$type,
-        Macroplot_Purpose == input$purpose,
-        Macroplot_UV1 %in% input$project_unit,
-        Macroplot_UV2 %in% input$monitoring_type,
-        !MonitoringStatus_Name %in%
-          c("Burn", "Herbicide", "Mechanical", "Mow")
-      )
-    
-  })
-  
-  
-  # Disturbances
-  MetadataReport_Disturbances <- reactive({
-    
-    MetadataReport %>%
-      filter(
-        AdminUnit_Name == input$park,
-        Macroplot_Type == input$type,
-        Macroplot_Purpose == input$purpose,
-        Macroplot_UV1 %in% input$project_unit,
-        Macroplot_UV2 %in% input$monitoring_type,
-        MonitoringStatus_Name %in%
-          c("Burn", "Herbicide", "Mechanical", "Mow")
-      )
-    
-  })
-  
-}
-```
-
+### UI
 
 ```{r}
-# library(shiny)
-# 
 # ui <- fluidPage(
 #   selectInput(("target_park", "Select Park:",
 #             choices = sort(unique(MetadataReport$AdminUnit_Name)),
@@ -205,10 +111,578 @@ server <- function(input, output, session) {
 # )
 # 
 # server <- function(input, output, session) {
-#   
+# 
 # }
 # 
 # shinyApp(ui, server)
+```
+
+```{r}
+# UI Design
+ui <- fluidPage(
+  titlePanel("Fire Effects Data Explorer"),
+  
+  sidebarLayout(
+    sidebarPanel(
+      width = 3,
+      h4("Filter Data"),
+      
+      # Cascading Inputs
+      selectInput(
+        "target_park", 
+        "Park (Admin Unit):", 
+        choices = c("Select a Park" = "", 
+                    sort(unique(MetadataReport$AdminUnit_Name))),
+        selected = ""
+        ),
+      
+      selectInput(
+        "target_type", 
+        "Macroplot Type:", 
+        choices = c("Select a Type" = ""),
+        selected = ""
+        ),
+      
+      selectInput(
+        "target_ProjectUnit", 
+        "Project Unit:", 
+        choices = NULL,
+        selected = character(0), 
+        multiple = TRUE
+        ),
+      
+      selectInput(
+        "target_MonitoringType", 
+        "Monitoring Type:", 
+        choices = NULL,
+        selected = character(0), 
+        multiple = TRUE
+        ),
+      
+      selectInput(
+        "target_x_axis", 
+        "Display x-axis by:", 
+        choices = c("Year", "Monitoring Status"),
+        selected = "Year"
+        )
+      ),
+    
+    ### PAGE DESGIN    
+    mainPanel(
+      width = 9,
+      tabsetPanel(
+        
+        # Tab 1: Overview
+        tabPanel(
+          "Overview", 
+          br(),
+          
+          h3("Plot Map"),
+          leafletOutput("map", height = 500),
+          
+          br(),
+          
+          h3("Timeline"),
+          plotOutput("timeline", height = 500),
+          
+          br(),
+          
+          h3("Monitoring Objectives")
+        ),
+        
+        # Tab 2: Fuels
+        tabPanel(
+          "Fuels"
+        ),
+        
+        # Tab 2: Trees
+        tabPanel(
+          "Trees"
+        ),
+        
+        # Tab 2: Cover
+        tabPanel(
+          "Cover"
+        ),
+        
+        # Tab 2: References
+        tabPanel(
+          "References",
+          br(),
+          h3("Tree List"),
+          br(),
+          h3("Species List")
+        )
+      )
+    )
+  )
+)
+```
+
+```{r}
+server <- function(input, output, session) {
+  
+  ###################################
+  # CORE INPUTS - CASCADING OPTIONS #
+  ###################################
+  
+  target_purpose <- c("Fire Monitoring Handbook")
+  
+  # Park updates Type
+  observeEvent(input$target_park, {
+    req(input$target_park != "")
+    choices <- MetadataReport %>% 
+      filter(
+        Macroplot_Purpose == target_purpose,
+        AdminUnit_Name == input$target_park
+        ) %>% 
+      pull(Macroplot_Type) %>% unique() %>% sort()
+    updateSelectInput(session, "target_type", 
+                      choices = c("Select a Type" = "", choices), 
+                      selected = "")
+  })
+  
+  # Type updates Project Unit
+  observeEvent(c(input$target_park, input$target_type), {
+    req(input$target_park != "", input$target_type != "")
+    choices <- MetadataReport %>% 
+      filter(
+        Macroplot_Purpose == target_purpose,
+        AdminUnit_Name == input$target_park, 
+        Macroplot_Type == input$target_type
+        ) %>% 
+      pull(Macroplot_ProjectUnit) %>% unique() %>% sort()
+    updateSelectInput(session, "target_ProjectUnit", 
+                      choices = choices, selected = character(0))
+  })
+  
+  # Type updates Monitoring Type
+  observeEvent(c(input$target_park, input$target_type), {
+    req(input$target_park != "", input$target_type != "")
+    choices <- MetadataReport %>% 
+      filter(
+        Macroplot_Purpose == target_purpose,
+        AdminUnit_Name == input$target_park, 
+        Macroplot_Type == input$target_type
+        ) %>% 
+      pull(Macroplot_MonitoringType) %>% unique() %>% sort()
+    updateSelectInput(session, "target_MonitoringType", 
+                      choices = choices, selected = character(0))
+  })
+  
+  # X-axis selection, either SampleEvent_Date_Year or MonitoringStatus_Name
+  group_x_axis <- reactive({
+    req(input$target_x_axis)
+    
+    if (input$target_x_axis == "Year") {
+    "SampleEvent_Date_Year"
+      } else {
+    "MonitoringStatus_Name"
+      }
+})
+  
+  
+  # Set default grouping variables
+  group_cols <- reactive({
+    
+    cols <- c("AdminUnit_Name","Macroplot_Type","Macroplot_Purpose")
+    
+    if(length(input$target_ProjectUnit) > 0) {
+      cols <- c(cols, "Macroplot_ProjectUnit")
+    }
+    
+    if(length(input$target_MonitoringType) > 0) {
+      cols <- c(cols, "Macroplot_MonitoringType")
+    }
+    
+    cols
+  })
+
+  
+  
+  ###################################
+  # FILTER DATA BASED ON SELECTIONS #
+  ###################################
+  
+  # Reusable filtering function
+  filter_metadata <- function(data, park, type, project_unit, monitoring_type) {
+    data <- data %>%
+      filter(
+        Macroplot_Purpose == target_purpose,
+        AdminUnit_Name == park,
+        Macroplot_Type == type
+    )
+
+  # Filter Project Unit only if selected
+    if (!is.null(project_unit) && length(project_unit) > 0) {
+      data <- data %>%
+        filter(Macroplot_ProjectUnit %in% project_unit)
+    }
+
+  # Filter Monitoring Type only if selected
+    if (!is.null(monitoring_type) && length(monitoring_type) > 0) {
+      data <- data %>%
+        filter(Macroplot_MonitoringType %in% monitoring_type)
+    }
+  
+    data
+  }
+    
+  
+  
+  # Common selection requirements
+  selected_data <- reactive({
+    req(input$target_park != "", input$target_type != "")
+  
+    list(
+      park = input$target_park,
+      type = input$target_type,
+      project_unit = input$target_ProjectUnit,
+      monitoring_type = input$target_MonitoringType
+    )
+  })
+  
+  
+  # Filter each dataset using the same selections
+  MetadataReport_filtered <- reactive({
+    selections <- selected_data()
+  
+    filter_metadata(
+      MetadataReport,
+      selections$park,
+      selections$type,
+      selections$project_unit,
+      selections$monitoring_type
+    )
+  })
+  
+  Fuels_filtered <- reactive({
+    selections <- selected_data()
+  
+    filter_metadata(
+      Fuels,
+      selections$park,
+      selections$type,
+      selections$project_unit,
+      selections$monitoring_type
+    )
+  })
+  
+  Trees_filtered <- reactive({
+    selections <- selected_data()
+    
+    filter_metadata(
+      Trees,
+      selections$park,
+      selections$type,
+      selections$project_unit,
+      selections$monitoring_type
+    )
+  })
+  
+  Cover_filtered <- reactive({
+    selections <- selected_data()
+    
+    filter_metadata(
+      Cover,
+      selections$park,
+      selections$type,
+      selections$project_unit,
+      selections$monitoring_type
+    )
+  })
+  
+  SpeciesReport_filtered <- reactive({
+    req(input$target_park != "")
+    
+    SpeciesReport %>% 
+      filter(
+        AdminUnit_Name == input$target_park
+      )
+  })
+  
+  
+  # # Metadata
+  # MetadataReport_Filtered <- reactive({
+  #   req(input$target_park != "", input$target_type != "")
+  #   
+  #   data <- MetadataReport %>%
+  #     filter(
+  #       Macroplot_Purpose == target_purpose,
+  #       AdminUnit_Name == input$target_park,
+  #       Macroplot_Type == input$target_type
+  #     )
+  #   
+  #   # Only filter if Project Unit is selected
+  #   if (!is.null(input$target_ProjectUnit) &&
+  #       length(input$target_ProjectUnit) > 0) {
+  #     
+  #     data <- data %>%
+  #       filter(Macroplot_ProjectUnit %in% input$target_ProjectUnit)
+  # }
+  # 
+  # # Only filter if Monitoring Type is selected
+  #   if (!is.null(input$target_MonitoringType) &&
+  #       length(input$target_MonitoringType) > 0) {
+  #     
+  #     data <- data %>%
+  #       filter(Macroplot_MonitoringType %in% input$target_MonitoringType)
+  # }
+  # 
+  # data
+  # 
+  # })
+  # 
+  
+  ######################################
+  # PREP GRAPHS BASED ON FILTERED DATA #
+  ######################################
+  
+  # Metadata Sample Events
+  MetadataReport_SampleEvents <- reactive({
+    
+    MetadataReport_filtered() %>%
+      filter(
+        !MonitoringStatus_Name %in%
+          c("Burn", "Herbicide", "Mechanical", "Mow")
+      )
+  })
+  
+  # Metadata Disturbances
+  MetadataReport_Disturbances <- reactive({
+    
+    MetadataReport_filtered() %>%
+      filter(
+        MonitoringStatus_Name %in%
+          c("Burn", "Herbicide", "Mechanical", "Mow")
+      )
+  })
+
+  # Disturbance History
+  Disturbances_graph <- reactive({
+   
+    MetadataReport_Disturbances() %>%
+      group_by(
+        AdminUnit_Name, Macroplot_Type, Macroplot_Purpose, 
+        Macroplot_MonitoringType, Macroplot_ProjectUnit,
+        Disturbance_Date, Disturbance_Date_Year, SampleEvent_Date_Year,
+        MonitoringStatus_Name
+      ) %>%
+      filter(
+        Disturbance_Date_Year == SampleEvent_Date_Year
+      ) %>%
+      summarise(
+        n_Macroplot = n(),
+        .groups = "drop"
+      ) %>%
+      mutate(
+        Disturbance_Date = as.Date(Disturbance_Date),
+        Macroplot_Num = Macroplot_ProjectUnit
+      ) %>%
+      arrange(desc(MonitoringStatus_Name)) 
+  })
+  
+  
+  # Species
+
+  # Unique tree species in filtered Trees dataset
+  Species_trees_protocol <- reactive({
+    Trees_filtered() %>% 
+      pull(Species_ScientificName) %>% 
+      na.omit() %>% 
+      unique()
+  })
+  # Unique species in filtered Cover dataset
+  Species_cover_protocol <- reactive({
+    Cover_filtered() %>% 
+      pull(Species_ScientificName) %>% 
+      na.omit() %>% 
+      unique()
+  })
+  # Combine all species
+  Species <- reactive({
+    c(Species_trees_protocol(), Species_cover_protocol()) %>% 
+      unique() %>% 
+      sort()
+  })
+  # filter target species from master list
+  Species_all <- reactive({
+    Species_filtered() %>% 
+      filter(Species_ScientificName %in% Species()) %>% 
+      mutate(
+      "Genus" = Species_Genus,
+      "Scientific Name" = Species_ScientificName,
+      "Lifeform" = Species_LifeFormNameLocal,
+      "Nativity" = Species_NativityStatus
+    ) %>%
+    separate(Species_CommonNameLocal, into = "Common Name", sep = ";") %>%
+    select("Genus", "Scientific Name", "Common Name", "Nativity", "Lifeform") %>% 
+    arrange(`Scientific Name`)
+  })
+  # filter target species from tree list
+  Species_trees <- reactive({
+    Species_filtered() %>% 
+      filter(Species_ScientificName %in% Species_trees_protocol()) %>% 
+      mutate(
+      "Genus" = Species_Genus,
+      "Scientific Name" = Species_ScientificName,
+      "Lifeform" = Species_LifeFormNameLocal,
+      "Nativity" = Species_NativityStatus
+    ) %>%
+    separate(Species_CommonNameLocal, into = "Common Name", sep = ";") %>%
+    select("Genus", "Scientific Name", "Common Name", "Nativity", "Lifeform") %>% 
+    arrange(`Scientific Name`)
+  })
+
+  
+
+
+
+  #########################################
+  # USE FILTERED DATA TO DEFINE VARIABLES #
+  #########################################
+  
+  # Dates
+  date_limits <- reactive({
+
+  years <- MetadataReport_SampleEvents()$SampleEvent_Date_Year
+  years <- years[!is.na(years)]
+
+  req(length(years) > 0)
+
+  year_min <- as.numeric(min(years)) - 1
+  year_max <- as.numeric(format(Sys.Date(), "%Y")) + 1
+
+  list(
+    date_min = as.Date(paste0(year_min, "-01-01")),
+    date_max = as.Date(paste0(year_max, "-12-31"))
+  )
+})
+  
+  
+  # Tree colors for graphing
+  tree_colors <- reactive({
+    colors_genera <- Species_trees() %>%
+    pull(Genus) %>%
+    unique() %>%
+    na.omit()
+
+  colors_species <- Species_trees() %>%
+    pull(`Scientific Name`) %>%
+    unique() %>%
+    na.omit()
+
+  palette <- c(
+    brewer.pal(12, "Set3"),
+    brewer.pal(12, "Paired"),
+    brewer.pal(8, "Dark2"),
+    brewer.pal(9, "Set1"),
+    brewer.pal(8, "Set2")
+  )
+  palette_extended <- colorRampPalette(palette)(max(
+    length(colors_genera),
+    length(colors_species),
+    1))
+  
+  # Genus colors
+  cols_genera <- palette_extended[seq_along(colors_genera)]
+  cols_genera <- colorspace::darken(cols_genera, 0.15)
+  genus_colors <- setNames(cols_genera, colors_genera)
+
+  # Species colors
+  cols_species <- palette_extended[seq_along(colors_species)]
+  cols_species <- colorspace::darken(cols_species, 0.15)
+  species_colors <- setNames(cols_species, colors_species)
+
+  list(
+    genus_colors = genus_colors,
+    species_colors = species_colors,
+    na_color = "grey70"
+  )
+  })
+  
+
+  
+  
+  
+  #################
+  # CREATE GRAPHS #
+  #################
+  
+  # Output 1: Leaflet Map
+  output$map <- renderLeaflet({
+    req(nrow(MetadataReport_SampleEvents()) > 0)
+    
+    map_data <- MetadataReport_SampleEvents() %>%
+      select(Macroplot_Name,  Macroplot_Lat_dd, Macroplot_Long_dd) %>%
+      distinct() 
+    
+    leaflet(data = map_data) %>%
+      addTiles() %>%
+      addMarkers(
+        lng = ~Macroplot_Long_dd,
+        lat = ~Macroplot_Lat_dd,
+        popup = ~Macroplot_Name
+      )
+  })
+  
+  # Output 2: Disturbance History Timeline
+  output$timeline <- renderPlot({
+    # 1. Ensure all dropdowns are selected before trying to plot
+    
+    data <- Disturbances_graph()
+    
+    if(nrow(data) == 0) {
+  p_disturbance <- ggplot()
+} else {
+  p_disturbance <- data %>%
+    ggplot(aes(
+      x = Disturbance_Date, 
+      y = Macroplot_Num
+      )) +
+    geom_line(aes(group = Macroplot_Num)) +
+    geom_point(aes(fill = MonitoringStatus_Name), 
+               shape = 21, size = 2.5) +
+    facet_grid(
+      rows = vars(),
+      cols = if (!is.null(input$target_MonitoringType)) vars(Macroplot_MonitoringType) else vars()
+    ) +
+    labs(title = "Disturbance History",
+         y = "",
+         x = "Year",
+         fill = ""
+    ) +
+    scale_y_discrete(
+      limits = rev(sort(unique(data$Macroplot_Num)))
+    ) + 
+    scale_x_date(
+      limits = c(date_limits()$date_min, date_limits()$date_max),
+      date_breaks = "1 year",
+      date_labels = "%Y",
+      expand = expansion(mult = c(0, 0))
+    ) +
+    theme_light() +
+    theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+          plot.title = element_text(size = 15, face="bold", hjust = 0.5),
+          axis.title = element_text(size = 12, face="bold"),
+          axis.title.y = element_text(margin = unit(c(0,4,0,0), "mm")),
+          axis.title.x = element_text(margin = unit(c(4,0,0,0), "mm")),
+          axis.ticks.y = element_blank(),
+          axis.text.x = element_text(size = 8, angle = 90, vjust = 0.5, hjust=1),
+          legend.position = "top")
+}
+    p_disturbance
+  })
+
+} 
+```
+
+```{r}
+shinyApp(ui = ui, server = server)
+```
+
+```{r}
+
 ```
 
 ```{r input selector, include=TRUE, echo=FALSE}
