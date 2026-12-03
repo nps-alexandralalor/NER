@@ -102,7 +102,7 @@ remove(SpeciesReport_merge)
 
 ```{r}
 target_purpose <- c("Fire Monitoring Handbook")
-target_park <- c("SHEN")
+target_park <- c("NERI")
 target_type <- c("Forest")
 
     
@@ -120,8 +120,8 @@ target_type <- c("Forest")
 # if you want to select one variable, use <- c("")
 # if you want to select multiple variables, use <- c("","","")
 # if you want to select none / all variables, use <- character(0)
-target_ProjectUnit <- c("Jarman Gap")
-target_MonitoringType <- c("Pine Oak")
+target_ProjectUnit <- c("Arrowhead")
+target_MonitoringType <- c("Mixed Oak")
 # select x-axis, either SampleEvent_Date_Year or MonitoringStatus_Name
 group_x_axis <- "SampleEvent_Date_Year"
 
@@ -332,24 +332,24 @@ Trees_graph <- Trees_filtered %>%
     ) %>%
   summarise(
     Seedling_Count       = sum(Seedling_Count),
-    Seedling_Density_ac  = round((mean(Seedling_Dens_ac, na.rm = TRUE)),1),
-    Seedling_Density_ha  = round((mean(Seedling_Dens_ha, na.rm = TRUE)),1),
+    Seedling_Density_ac  = sum(Seedling_Dens_ac, na.rm = TRUE) / first(n_plots),
+    Seedling_Density_ha  = sum(Seedling_Dens_ha, na.rm = TRUE) / first(n_plots),
     
     Sapling_Count        = sum(Sapling_Count),
-    Sapling_Density_ac   = round((mean(Sapling_Dens_ac, na.rm = TRUE)),1),
-    Sapling_Density_ha   = round((mean(Sapling_Dens_ha, na.rm = TRUE)),1),
+    Sapling_Density_ac   = sum(Sapling_Dens_ac, na.rm = TRUE) / first(n_plots),
+    Sapling_Density_ha   = sum(Sapling_Dens_ha, na.rm = TRUE) / first(n_plots),
     
     Pole_Count           = sum(Pole_Count),
-    Pole_Density_ac      = round((mean(Pole_Dens_ac, na.rm = TRUE)),0),
-    Pole_Density_ha      = round((mean(Pole_Dens_ha, na.rm = TRUE)),0),
-    Pole_BA_ft2          = round((mean(Pole_BA_ft2, na.rm = TRUE)), 2),
-    Pole_BA_m2           = round((mean(Pole_BA_m2, na.rm = TRUE)), 2),
+    Pole_Density_ac      = sum(Pole_Dens_ac, na.rm = TRUE) / first(n_plots),
+    Pole_Density_ha      = sum(Pole_Dens_ha, na.rm = TRUE) / first(n_plots),
+    Pole_BA_ft2          = sum(Pole_BA_ft2, na.rm = TRUE) / first(n_plots),
+    Pole_BA_m2           = sum(Pole_BA_m2, na.rm = TRUE) / first(n_plots),
     
     Overstory_Count      = sum(Overstory_Count),
-    Overstory_Density_ac = round((mean(Overstory_Dens_ac, na.rm = TRUE)),0),
-    Overstory_Density_ha = round((mean(Overstory_Dens_ha, na.rm = TRUE)),0),
-    Overstory_BA_ft2     = round((mean(Overstory_BA_ft2, na.rm = TRUE)), 2),
-    Overstory_BA_m2      = round((mean(Overstory_BA_m2, na.rm = TRUE)), 2),
+    Overstory_Density_ac = sum(Overstory_Dens_ac, na.rm = TRUE) / first(n_plots),
+    Overstory_Density_ha = sum(Overstory_Dens_ha, na.rm = TRUE) / first(n_plots),
+    Overstory_BA_ft2     = sum(Overstory_BA_ft2, na.rm = TRUE) / first(n_plots),
+    Overstory_BA_m2      = sum(Overstory_BA_m2, na.rm = TRUE) / first(n_plots),
     
     .groups = "drop"
   ) %>% 
@@ -394,7 +394,8 @@ Cover_graph <- Cover_filtered %>%
     ) %>%
   summarise(
     Abundance    = sum(Hits, na.rm = TRUE),
-    Avg_PctCover = round(mean(Plot_PctCover, na.rm = TRUE), 1),
+    Avg_PctCover = sum(Plot_PctCover, na.rm = TRUE) / first(n_plots),
+    #Avg_PctCover = round(mean(Plot_PctCover, na.rm = TRUE), 1),
     Avg_Ht_m     = round(mean(Plot_Ht_m, na.rm = TRUE), 1),
     Avg_Ht_ft    = round(mean(Plot_Ht_ft, na.rm = TRUE), 1),
     .groups = "drop"
@@ -404,10 +405,10 @@ Cover_graph <- Cover_filtered %>%
     Species_LifeFormNameLocal = ifelse(Species_LifeFormNameLocal == "Undefined", "Substrate", Species_LifeFormNameLocal),
     Species_LifeFormNameLocal = ifelse(Species_LifeFormNameLocal == "Subshrub", "Shrub", Species_LifeFormNameLocal),
     Lifeform = ifelse(Species_LifeFormNameLocal %in% 
-                        c("Graminoid","Grass-like","Forb/herb","Fern","Vine"), 
+                        c("Graminoid","Grass-like","Forb/herb","Fern"), 
                       "Herbaceous",
                       ifelse(Species_LifeFormNameLocal %in%
-                               c("Shrub", "Subshrub", "Tree"), 
+                               c("Shrub", "Subshrub", "Tree","Vine"), 
                              "Woody", "Substrate")),
     Species_LifeFormNameLocal = factor(
       Species_LifeFormNameLocal,
@@ -823,7 +824,7 @@ p_data <- Fuels_graph %>%
     ) %>%
   summarise(
     n_plots          = max(n_plots, na.rm = TRUE),
-    Total_FuelDepth = sum(FuelDepth, na.rm = TRUE),
+    Total_FuelDepth  = sum(FuelDepth, na.rm = TRUE),
     .groups = "drop"
   ) %>%
   
