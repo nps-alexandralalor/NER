@@ -497,7 +497,9 @@ trees_df <- Trees
         ~ na_if(na_if(.x, 0), -1)),
       #Hectar       = (MethodData_SubFrac * 1000) / 10000,
       #Acre         = Hectar * 2.47105,
-      SizeCl       = if_else(MethodData_DBH < 15.0, "Pole", "Overstory"),
+      SizeCl       = if_else(MethodData_DBH >= 2.5 & MethodData_DBH < 15.0, "Pole",
+                             ifelse(MethodData_DBH >= 15, "Overstory", 
+                                    "Too small")),
       Ht_m         = MethodData_Ht,
       Ht_ft        = round((MethodData_Ht * 3.28084), 2),
       CBH_m        = MethodData_LiCrBHt,
@@ -1001,7 +1003,7 @@ Cover_calc <- Cover_calc_points %>%
   )) %>% 
   mutate(
     Hits           = replace_na(Hits, 0),
-    Plot_PctCover  = replace_na(Plot_PctCover, 0.1),
+    Plot_PctCover  = replace_na(Plot_PctCover, 0),
     Plot_Ht_m      = replace_na(Plot_Ht_m, 0),
     Plot_Ht_ft     = replace_na(Plot_Ht_ft, 0)
   ) %>%
